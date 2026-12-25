@@ -1176,6 +1176,11 @@ export class AudioEngine {
     return this.speedMap
   }
 
+  getLivePedalValue():number {return this.livePedalValue}
+  getSustainStatus():{pedal:number;keys:number;sustained:number}{
+    const keys=new Set<number>();for(const n of this.active.values())keys.add(n.midi);for(const n of this.liveNotes)if(n.endTime===null)keys.add(n.midi)
+    return {pedal:Math.max(this.livePedalValue,this.pedalEnabled?this.pedalValue:0),keys:keys.size,sustained:this.pedalHeld.length}
+  }
   isPedalDown(): boolean {
     return this.pedalValue >= 0.5 && this.pedalEnabled
   }

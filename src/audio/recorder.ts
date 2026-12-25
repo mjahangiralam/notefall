@@ -93,6 +93,8 @@ class RecorderManager {
     this.currentEvents = []
     this.state = 'recording'
     this.startWall = performance.now() / 1000
+    const pedal=audioEngine.getLivePedalValue()
+    if(pedal>0)this.currentEvents.push({type:'pedal',value:pedal,t:0})
     this.off = audioEngine.addLiveListener((e) => {
       const t = Math.max(0, e.time - this.startWall)
       if (e.type === 'noteOn') {
@@ -118,6 +120,8 @@ class RecorderManager {
     this.off?.()
     this.off = null
     const duration = performance.now() / 1000 - this.startWall
+    const lastPedal=this.currentEvents.filter(e=>e.type==='pedal').at(-1)
+    if(lastPedal?.type==='pedal'&&(lastPedal.value??(lastPedal.down?1:0))>0)this.currentEvents.push({type:'pedal',value:0,t:duration})
     let finalized: Recording | null = null
     if (this.currentEvents.length > 0) {
       const id = `rec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`

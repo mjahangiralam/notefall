@@ -53,7 +53,7 @@ export async function parseMidi(file: ArrayBuffer, name: string): Promise<Parsed
   return {
     notation: { bpm: midi.header.tempos[0]?.bpm ?? 120, numerator: midi.header.timeSignatures[0]?.timeSignature[0] ?? 4, denominator: midi.header.timeSignatures[0]?.timeSignature[1] ?? 4 },
     name,
-    duration: midi.duration,
+    duration: Math.max(midi.duration,pedals.at(-1)?.time??0,controls.at(-1)?.time??0),
     notes,
     pedals,
     controls,

@@ -33,6 +33,8 @@ import { assertHandVideoFrame, beginHandVideoExport, endHandVideoExport, prepare
 import { handsSettled } from '../hands/motion'
 import { modelKeysSettled } from '../keyboard/modelKeys'
 import {preloadOrchestraAssets} from '../scene/OrchestraAssets'
+import {lyricPanels,sanitizeLyrics} from '../midi/lyrics'
+import {drawLyricPanel} from '../scene/lyricPanel'
 
 export { VIDEO_CODECS, isVideoExportSupported, probeVideoCodecs }
 export type { AudioTrackConfig }
@@ -190,7 +192,14 @@ export async function renderSongVideo(
       assertStageBackgroundFrame()
     }
 
-    sceneMode = enterSceneExportMode(r3f, width, height)
+    const split=settings.lyricsEnabled&&settings.visualizationMode==='piano'
+    const panels=lyricPanels(width,height,settings.lyricLayout,settings.lyricShare)
+    const lyricCues=sanitizeLyrics(settings.lyricCues)
+    const composed=split?document.createElement('canvas'):null
+    if(composed){composed.width=width;composed.height=height}
+    const composition=composed?.getContext('2d',{alpha:false})??null
+    if(split&&!composition)throw Error('Cannot create lyrics video compositor')
+    sceneMode = enterSceneExportMode(r3f, split?panels.piano.w:width, split?panels.piano.h:height)
     setExportFps(fps) // nominal frame duration for the hands' motion blur
     const clock = new VirtualClock()
     setActiveClock(clock)
@@ -317,7 +326,12 @@ export async function renderSongVideo(
       r3f.advance(t, true)
       sceneMode.previewFrame()
 
-      const frame = new VideoFrame(r3f.gl.domElement, {
+      if(composition){
+        const p=panels.piano,l=panels.lyric
+        composition.drawImage(r3f.gl.domElement,p.x,p.y,p.w,p.h)
+        drawLyricPanel(composition,l.x,l.y,l.w,l.h,lyricCues,audioEngine.currentMidiTime()-settings.lyricOffset,settings.lyricFontScale,settings.lyricColor)
+      }
+      const frame = new VideoFrame(composed??r3f.gl.domElement, {
         timestamp: n * usPerFrame,
         duration: usPerFrame,
       })

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { TrackMixer } from './audio/trackMixer'
+import type { LyricCue } from './midi/lyrics'
 import { buildDefaultTrackColors } from './notes/trackPalette'
 import { setHandFallback, setHandSongSource } from './midi/noteHands'
 import { effectiveHand, useAutoHands } from './hands/effectiveHands'
@@ -77,6 +78,14 @@ export type VisualizationMode = 'piano' | 'sheet' | 'space3d'
 
 type SettingsBase = {
   visualizationMode: VisualizationMode
+  lyricsEnabled: boolean
+  lyricCues: LyricCue[]
+  lyricLayout: 'side' | 'stack'
+  lyricShare: number
+  lyricOffset: number
+  lyricFontScale: number
+  lyricColor: string
+  sustainMonitor: boolean
   multiInstrument: boolean
   trackPresets: Record<string, string>
   trackMixer: TrackMixer
@@ -907,6 +916,14 @@ const HIT_LINE_DEFAULTS = {
 
 export const defaultSettings: Settings = {
   visualizationMode: 'piano',
+  lyricsEnabled: false,
+  lyricCues: [],
+  lyricLayout: 'stack',
+  lyricShare: .5,
+  lyricOffset: 0,
+  lyricFontScale: 1,
+  lyricColor: '#f1d69b',
+  sustainMonitor: true,
   multiInstrument: true,
   trackPresets: {},
   trackMixer: {},
@@ -1106,8 +1123,8 @@ export const defaultSettings: Settings = {
   handVideoOctaveKnown: true,
   handVideoRange: null,
   handVideoRangeSoftness: 0.4,
-  keyLabelsEnabled: false,
-  keyLabelsMode: 'c',
+  keyLabelsEnabled: true,
+  keyLabelsMode: 'all',
   keyLabelFormat: 'letterOctave',
   keyLabelAccidental: 'sharp',
   keyLabelSize: 1,
@@ -1421,6 +1438,8 @@ function dirtyFor(s: {
  * key here so Reset keeps leaving it alone.
  */
 const RESET_PRESERVED_KEYS = [
+  'lyricCues',
+  'lyricOffset',
   // Transport bar
   'volume',
   'playbackRate',
@@ -1477,6 +1496,8 @@ const RESET_PRESERVED_KEYS = [
  * `defaultSettings[k]`.
  */
 const SONG_TIED_KEYS = [
+  'lyricCues',
+  'lyricOffset',
   'trackMixer',
   'studioDirector',
   // Pins

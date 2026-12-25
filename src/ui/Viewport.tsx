@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Scene } from "../scene/Scene";
+import {LyricDisplay} from "./LyricDisplay";
+import {SustainMonitor} from "./SustainMonitor";
+import {lyricPanels} from "../midi/lyrics";
 import { SelectionCard } from "./SelectionCard";
 import { EditIntro } from "./EditIntro";
 import { Icon } from "./kit";
@@ -165,6 +168,9 @@ export function Viewport() {
   const innerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const aspect = useStore((s) => aspectRatio(s.settings.videoAspect));
+  const split=useStore(s=>s.settings.lyricsEnabled&&s.settings.visualizationMode==='piano');
+  const layout=useStore(s=>s.settings.lyricLayout),share=useStore(s=>s.settings.lyricShare);
+  const panels=lyricPanels(size.w,size.h,layout,share);
   // Drives the click-eater overlay: while samples are being downloaded
   // we shouldn't let any canvas interaction (play toggle, eraser, new
   // note, range-select, hold-to-fast-forward) fire. The floating chrome
@@ -260,12 +266,15 @@ export function Viewport() {
       ref={wrapRef}
       className="absolute inset-0 flex items-center justify-center overflow-hidden bg-canvas outline-none"
     >
+      <div className="relative" style={{width:size.w,height:size.h}}>
+      {split&&<div className="absolute" style={{left:panels.lyric.x,top:panels.lyric.y,width:panels.lyric.w,height:panels.lyric.h}}><LyricDisplay/></div>}
       <div
         ref={innerRef}
-        className={`relative ${cursorHidden ? "cursor-none" : ""}`}
-        style={{ width: size.w, height: size.h, touchAction: "none" }}
+        className={`absolute ${cursorHidden ? "cursor-none" : ""}`}
+        style={{ left:split?panels.piano.x:0,top:split?panels.piano.y:0,width:split?panels.piano.w:size.w,height:split?panels.piano.h:size.h,touchAction:"none" }}
       >
         <Scene />
+        <SustainMonitor/>
         {/* Click-eater while the sampler is loading. Sits above the Scene
             canvas, so canvas interactions are blocked but the floating
             chrome stays live. cursor-wait gives the visual feedback that
@@ -281,6 +290,7 @@ export function Viewport() {
         <RangeSelectRect wrapEl={innerRef.current} />
         <SelectionCard wrapEl={innerRef.current} />
         <EditIntro wrapEl={innerRef.current} />
+      </div>
       </div>
     </div>
   );
