@@ -1,21 +1,23 @@
 import {useEffect,useRef,useState} from 'react'
 import {Button,Dialog,Island,Progress} from './kit'
-import {StudioButton,StudioSelect} from './StudioControls'
+import {StudioButton,StudioSelect,StudioSwitch} from './StudioControls'
+import {playPracticeError} from '../audio/practiceFeedback'
 import {useStore} from '../store'
 import {audioEngine} from '../audio/engine'
 import {midiInput} from '../audio/midiInput'
-import {startAudioContext} from '../audio/startContext'
+import {startAudioContext,peekRealtimeAudioContext} from '../audio/startContext'
 import {ensureStudioSampleSource} from '../audio/soundfont/sync'
 import {buildPracticeSteps,PracticeMatcher,type PracticeStep} from '../musicAnalysis/practice'
 import type {NoteEvent,ParsedSong} from '../midi/types'
 type Input='usb'|'mic'
-type Session={song:ParsedSong;steps:PracticeStep[];index:number;matcher:PracticeMatcher;off:(()=>void)[];ctx?:AudioContext;stream?:MediaStream;worker?:Worker;node?:AudioWorkletNode;micPitch:number|null;lastInput:number|null}
+type Session={song:ParsedSong;steps:PracticeStep[];index:number;matcher:PracticeMatcher;off:(()=>void)[];ctx?:AudioContext;stream?:MediaStream;worker?:Worker;node?:AudioWorkletNode;micPitch:number|null;lastInput:number|null;errorSound:boolean;ignoreMicUntil:number;lastAlert:number;stopAlert?:()=>void}
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
 const pitchName=(p:number)=>names[p%12]+(Math.floor(p/12)-1)
-function release(s:Session){s.off.forEach(fn=>fn());s.stream?.getTracks().forEach(t=>t.stop());s.worker?.terminate();if(s.node){s.node.port.onmessage=null;try{s.node.disconnect()}catch{}}if(s.ctx&&s.ctx.state!=='closed')void s.ctx.close().catch(()=>{})}
+function release(s:Session){s.stopAlert?.();s.off.forEach(fn=>fn());s.stream?.getTracks().forEach(t=>t.stop());s.worker?.terminate();if(s.node){s.node.port.onmessage=null;try{s.node.disconnect()}catch{}}if(s.ctx&&s.ctx.state!=='closed')void s.ctx.close().catch(()=>{})}
 export function PracticeMode(){
  const song=useStore(s=>s.song),transport=useStore(s=>s.transport)
  const [open,setOpen]=useState(false),[input,setInput]=useState<Input>('usb'),[track,setTrack]=useState('-1'),[device,setDevice]=useState(''),[devices,setDevices]=useState(midiInput.getDevices()),[phase,setPhase]=useState<'idle'|'loading'|'moving'|'waiting'|'done'>('idle')
+ const [errorSound,setErrorSound]=useState(true)
  const [message,setMessage]=useState(''),[targets,setTargets]=useState<number[]>([]),[matched,setMatched]=useState<number[]>([]),[last,setLast]=useState<number|null>(null),[count,setCount]=useState({done:0,total:0,mistakes:0})
  const active=useRef<Session|null>(null)
  const finish=(message:string,completed=false)=>{
@@ -45,7 +47,17 @@ export function PracticeMode(){
   if(on){s.lastInput=p;setLast(p)}
   const result=s.matcher.input(p,on)
   setMatched(s.matcher.matched())
-  if(result==='wrong'){setCount(c=>({...c,mistakes:s.matcher.mistakes}));setMessage('Heard '+pitchName(p)+' — try the highlighted note.')}
+  if(result==='wrong'){
+   setCount(c=>({...c,mistakes:s.matcher.mistakes}));setMessage('Heard '+pitchName(p)+' — try the highlighted note.')
+   const now=performance.now(),ctx=s.ctx??peekRealtimeAudioContext()
+   if(s.errorSound&&ctx&&ctx.state==='running'&&now-s.lastAlert>=300){
+    s.stopAlert?.()
+    s.stopAlert=playPracticeError(ctx,useStore.getState().settings.volume)
+    s.lastAlert=now
+    // Leave time for the short alert and the microphone analysis window to clear.
+    if(s.ctx&&s.stopAlert)s.ignoreMicUntil=now+350
+   }
+  }
   if(result==='correct'){s.index++;setCount({done:s.index,total:s.steps.length,mistakes:s.matcher.mistakes});arm(s)}
  }
  const start=async()=>{
@@ -54,7 +66,7 @@ export function PracticeMode(){
   const steps=buildPracticeSteps(song.notes,{track:Number(track),melody:input==='mic',transpose:settings.transpose,start:settings.midiTrimStartSec,end:settings.midiTrimEndSec??song.duration})
   if(!steps.length){setMessage('No playable notes in this selection.');return}
   if(input==='usb'&&!device){setMessage('Connect and select a MIDI device first.');return}
-  const s:Session={song,steps,index:0,matcher:new PracticeMatcher(),off:[],micPitch:null,lastInput:null}
+  const s:Session={song,steps,index:0,matcher:new PracticeMatcher(),off:[],micPitch:null,lastInput:null,errorSound,ignoreMicUntil:0,lastAlert:-Infinity}
   active.current=s;setPhase('loading');setMessage('Preparing practice input…');setCount({done:0,total:steps.length,mistakes:0});setLast(null)
   try{
    if(input==='usb'){
@@ -76,7 +88,7 @@ export function PracticeMode(){
     worker.onmessage=(e:MessageEvent<{kind:string;active?:NoteEvent|null;message?:string}>)=>{
      if(active.current!==s)return
      if(e.data.kind==='error'){finish(e.data.message??'Microphone error.');return}
-     if(e.data.kind!=='live')return
+     if(e.data.kind!=='live'||performance.now()<s.ignoreMicUntil)return
      const next=e.data.active?.midi??null
      if(next===s.micPitch)return
      if(s.micPitch!==null)note(s,s.micPitch,false)
@@ -106,6 +118,7 @@ export function PracticeMode(){
  {input==='usb'&&<><StudioButton disabled={busy} onClick={()=>void connect()}>Connect / scan MIDI devices</StudioButton>{devices.length>0&&<StudioSelect label="MIDI keyboard" value={device} onChange={setDevice} disabled={busy} options={devices.map(d=>({value:d.id,label:d.name}))}/>}</>}
  <StudioSelect label="Part to practice" value={track} onChange={setTrack} disabled={busy} options={[{value:'-1',label:input==='mic'?'Highest note at each onset':'All tracks / chords'},...(song?.tracks??[]).map((t,i)=>({value:String(i),label:t.name,hasNotes:t.hasNotes})).filter(t=>t.hasNotes)]}/>
  <p className="text-caption text-ink-muted">{input==='mic'?'Microphone permission is requested at Start. Sing or play a single pitch; for chords, the highest note is used. No raw audio is saved or uploaded.':'For chords, press the required keys together. Repeated notes require a new press.'}</p>
+ <StudioSwitch label="Play a sound for incorrect notes" selected={errorSound} disabled={busy} onChange={setErrorSound}/>
  <StudioButton primary disabled={busy||!song||transport==='playing'} onClick={()=>void start()}>Start practice</StudioButton>
  {phase==='loading'&&<StudioButton onClick={()=>finish('Practice cancelled.')}>Cancel</StudioButton>}
  {message&&<p role="status">{message}</p>}
@@ -115,7 +128,7 @@ export function PracticeMode(){
  <div className="flex justify-between gap-2"><strong>{phase==='done'?'Practice complete':phase==='waiting'?'Waiting for you':'Play along'}</strong><span className="tabular-nums text-ink-muted">{count.done}/{count.total}</span></div>
  <Progress label="Practice progress" value={count.total?count.done/count.total:0}/>
  <div className="flex flex-wrap gap-1">{phase!=='done'&&targets.map(p=><span key={p} className={'rounded-field px-2 py-1 text-lg font-semibold '+(matched.includes(p)?'bg-emerald-600 text-white':'bg-fill-selected text-ink')}>{pitchName(p)}</span>)}</div>
- <div className="flex items-center justify-between gap-2 text-caption text-ink-muted"><span role="status">{message}{last!==null?' · Heard '+pitchName(last):''} · {count.mistakes} wrong presses</span><StudioButton onClick={()=>{if(phase==='done'){setPhase('idle');return}finish('Practice stopped.')}}>{phase==='done'?'Close':'Stop'}</StudioButton></div>
+ <div className="flex items-center justify-between gap-2 text-caption text-ink-muted"><StudioSwitch label="Error sound" selected={errorSound} onChange={v=>{setErrorSound(v);if(active.current){active.current.errorSound=v;if(!v)active.current.stopAlert?.()}}}/><span role="status">{message}{last!==null?' · Heard '+pitchName(last):''} · {count.mistakes} wrong presses</span><StudioButton onClick={()=>{if(phase==='done'){setPhase('idle');return}finish('Practice stopped.')}}>{phase==='done'?'Close':'Stop'}</StudioButton></div>
  </Island>}
  </>
 }
