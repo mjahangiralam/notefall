@@ -1,0 +1,5 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {rpc,callTool} from '../api/mcp.mjs'
+test('MCP initializes, lists actual tools and handles notifications',()=>{const r=rpc({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');assert.equal(rpc({jsonrpc:'2.0',id:2,method:'tools/list'}).result.tools.length,4);assert.equal(rpc({jsonrpc:'2.0',method:'notifications/initialized'}),null)})
+test('MCP generates bounded local preview and validates note tracks',()=>{const args={title:'Original study',tracks:[{name:'Piano',program:0}],notes:[{pitch:60,start:0,duration:1}]};const result=callTool('create_midi_preview',args).structuredContent;assert.ok(result.previewUrl.startsWith('https://notefall.aieconlab.org/#nf-midi='));const p=JSON.parse(Buffer.from(result.previewUrl.split('=')[1],'base64url'));assert.deepEqual(p.notes,[[60,0,1000,102,0]]);assert.throws(()=>callTool('create_midi_preview',{...args,notes:[{pitch:60,start:0,duration:1,track:2}]}));assert.equal(callTool('analyze_note_sequence',{notes:args.notes}).structuredContent.noteCount,1)})

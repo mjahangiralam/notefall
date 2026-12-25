@@ -27,6 +27,7 @@ import { startSoundfontSync } from '../audio/soundfont/sync'
 import { parseMidi } from '../midi/parse'
 import { loadFirstVisitDemo, importHandVideo, importSoundfont, importUserAudio, isHandVideoFile, openProjectFromFile } from '../projects/actions'
 import { installLaunchQueue } from '../projects/launchQueue'
+import { hasChatPreview, openChatPreview } from '../projects/chatPreview'
 import { isVideoName, useHandVideo } from '../video/handVideo'
 import { handVideoEndOnTimeline } from '../video/time'
 import { PROJECT_FILE_EXTENSION } from '../projects/types'
@@ -91,7 +92,7 @@ export function Layout() {
   // a PortalProvider exists, a nullish container renders nothing).
   const rootRef = useRef<HTMLDivElement>(null)
   const isFullscreen = useIsFullscreen()
-  useEffect(() => void loadFirstVisitDemo(), [])
+  useEffect(() => { if (hasChatPreview()) void openChatPreview(); else void loadFirstVisitDemo(); const open=()=>void openChatPreview(); window.addEventListener('hashchange',open); return ()=>window.removeEventListener('hashchange',open) }, [])
   useEffect(() => installLaunchQueue(), [])
   useEffect(() => {
     setFullscreenRoot(rootRef.current)
