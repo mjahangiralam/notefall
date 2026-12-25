@@ -1,5 +1,5 @@
 import type { NoteEvent, ParsedSong } from '../midi/types'
-export type TranscriptionMode = 'melody' | 'chords'
+export type TranscriptionMode = 'melody' | 'chords' | 'neural'
 export type TranscriptionOptions = { mode: TranscriptionMode; minDuration: number; sensitivity: number }
 export const DEFAULT_TRANSCRIPTION: TranscriptionOptions = { mode:'melody', minDuration:0.10, sensitivity:0.5 }
 type Pitch = { midi:number; confidence:number; velocity:number }

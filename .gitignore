@@ -18,3 +18,5 @@ public/samples/
 
 # Downloaded redistributable instrument assets (validated by prebuild).
 public/studio-assets/
+
+public/neural-transcription/
