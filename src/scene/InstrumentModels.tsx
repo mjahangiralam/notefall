@@ -303,6 +303,7 @@ function InstrumentBody({ model, tint }: { model: InstrumentModel; tint: string 
     case 'violin': return <Violin tint={tint} />
     case 'cello': return <Violin tint={tint} cello />
     case 'harp': return <Harp />
+    case 'frenchHorn': return <Horn kind="trumpet" />
     case 'trumpet': return <Horn kind="trumpet" />
     case 'trombone': return <Horn kind="trombone" />
     case 'tuba': return <Horn kind="tuba" />

@@ -376,6 +376,7 @@ export class AudioEngine {
     source: PianoSource,
     onProgress?: (p: LoadProgress) => void,
   ): Promise<void> {
+    if(this.requestedSource===source || (source.kind==='sf2'&&this.requestedSource.kind==='sf2'&&source.file===this.requestedSource.file&&source.presetKey===this.requestedSource.presetKey))return
     this.clearTrackPianos()
     this.requestedSource = source
     const generation = ++this.sourceGeneration

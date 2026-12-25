@@ -17,7 +17,9 @@
     "perf:compare": "node scripts/perf-bench.mjs compare",
     "perf:capture": "node scripts/perf-capture.mjs",
     "perf:diff": "node scripts/perf-diff.mjs",
-    "upload-r2": "bash scripts/upload-r2.sh"
+    "upload-r2": "bash scripts/upload-r2.sh",
+    "fetch-studio-assets": "node scripts/fetch-studio-assets.mjs",
+    "prebuild": "npm run fetch-studio-assets"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

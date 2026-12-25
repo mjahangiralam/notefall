@@ -5,6 +5,7 @@ import { track } from '../../usage'
 import { audioEngine } from '../engine'
 import { BUILTIN_PIANO_SOURCE, type PianoSource } from '../pianoSource'
 import { localGMSource } from '../localGM'
+import { cachedRecordedGM, loadRecordedGM } from '../recordedGM'
 import { useSoundfont } from './store'
 import { defaultPresetKey } from './toPreset'
 import type { SoundfontFile } from './types'
@@ -21,14 +22,21 @@ export function soundfontInUse(): SoundfontFile | null {
   return file && useStore.getState().settings.soundfontActive ? file : null
 }
 
+// Original service assets are not authorized for cross-origin use on our domain.
+const useOriginalPiano=()=>Boolean(import.meta.env.VITE_SAMPLES_ROOT_URL)||(typeof location!=='undefined'&&location.origin==='https://notefall.app')||import.meta.env.DEV
 export function currentPianoSource(): PianoSource {
   const file = soundfontInUse()
-  if (!file) return useStore.getState().settings.studioLocalBank ? localGMSource() : BUILTIN_PIANO_SOURCE
+  if (!file) return useStore.getState().settings.studioLocalBank ? cachedRecordedGM()??localGMSource() : useOriginalPiano()?BUILTIN_PIANO_SOURCE:localGMSource()
   return {
     kind: 'sf2',
     file,
     presetKey: chosenPresetKey(file, useStore.getState().settings.soundfontPreset),
   }
+}
+
+export async function ensureStudioSampleSource():Promise<PianoSource>{
+ if(!soundfontInUse()&&useStore.getState().settings.studioLocalBank)await loadRecordedGM()
+ return currentPianoSource()
 }
 
 /** Nothing is built before the piano's first load (first play or key press); afterwards a change rebuilds it. */
@@ -76,9 +84,7 @@ export function startSoundfontSync(): () => void {
     if (file === lastFile && key === lastKey) return
     lastFile = file
     lastKey = key
-    const source: PianoSource = file
-      ? { kind: 'sf2', file, presetKey: key as string }
-      : key==='local-gm' ? localGMSource() : BUILTIN_PIANO_SOURCE
+    const source: PianoSource = currentPianoSource()
     if (audioEngine.hasSampler()) void rebuild(source)
     else void audioEngine.setInstrument(source)
   }

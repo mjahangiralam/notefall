@@ -26,7 +26,7 @@ function checkNotes(notes,max){
 }
 const answer=(value)=>({content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value})
 export function callTool(name,args={}){
- if(name==='notefall_capabilities')return answer({website:SITE,features:['MIDI editor and visualizer','Local audio-to-MIDI','Score and orchestra views','Track mixing','Cinematic direction','WAV, stems and video export'],limitations:['Browser rendering and local files require user interaction','No remote audio upload, account access or video rendering','Audio transcription is an estimate','The bundled instrument bank is synthesized']})
+ if(name==='notefall_capabilities')return answer({website:SITE,features:['MIDI editor and visualizer','Local audio-to-MIDI','Score and orchestra views','Track mixing','Cinematic direction','WAV, stems and video export'],limitations:['Browser rendering and local files require user interaction','No remote audio upload, account access or video rendering','Audio transcription is an estimate','GeneralUser GS sample-based bank and a synthesized fallback; imported SoundFonts supported']})
  if(name==='list_cinematic_presets')return answer({presets,resolutions:['720p','1080p','4k'],frameRates:[30,60],codecs:['h264','vp9','av1'],note:'Actual encoder support depends on the browser.'})
  if(name==='analyze_note_sequence'){
   const notes=checkNotes(args.notes,500),duration=Math.max(...notes.map(n=>(n[1]+n[2])/1000)),counts=Array(12).fill(0),tracks={}

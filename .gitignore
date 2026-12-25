@@ -15,3 +15,6 @@ public/samples/
 
 # Claude Code agent worktrees (harness-managed, not part of the project)
 .claude/worktrees/
+
+# Downloaded redistributable instrument assets (validated by prebuild).
+public/studio-assets/

@@ -32,6 +32,7 @@ import {
 import { assertHandVideoFrame, beginHandVideoExport, endHandVideoExport, prepareHandVideoFrame } from '../video/exportFrames'
 import { handsSettled } from '../hands/motion'
 import { modelKeysSettled } from '../keyboard/modelKeys'
+import {preloadOrchestraAssets} from '../scene/OrchestraAssets'
 
 export { VIDEO_CODECS, isVideoExportSupported, probeVideoCodecs }
 export type { AudioTrackConfig }
@@ -145,6 +146,7 @@ export async function renderSongVideo(
     await raceWithAbort(handsSettled(), signal, onAbort)
     // The model keys must be loaded and drawn before frame 0.
     await raceWithAbort(modelKeysSettled(), signal, onAbort)
+    if(settings.visualizationMode==='space3d')await raceWithAbort(preloadOrchestraAssets(song),signal,onAbort)
   } catch (e) {
     await muxer.abort()
     throw e

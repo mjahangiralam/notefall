@@ -6,6 +6,7 @@ import { useStore } from '../store'
 import type { NoteEvent, TrackInfo } from '../midi/types'
 import { modelForTrack } from './instrumentAppearance'
 import { InstrumentModelMesh } from './InstrumentModels'
+import {OrchestraAsset} from './OrchestraAssets'
 import { getResolvedSettings } from './automatedSettings'
 import { songExpressionAt } from '../midi/expressionMap'
 
@@ -133,7 +134,7 @@ function SpaceInstrument({ index, track, notes, position, scaleFactor }: { index
   })
   return <group ref={group} position={position}>
     <pointLight ref={light} color={tint} distance={4} intensity={0.5} />
-    <group ref={mechanism}><InstrumentModelMesh model={model} tint={tint} notes={notes} /></group>
+    <group ref={mechanism}><OrchestraAsset model={model} fallback={<InstrumentModelMesh model={model} tint={tint} notes={notes}/>}/></group>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,.015,0]}><ringGeometry args={[.78,.82,48]}/><meshBasicMaterial color={tint} transparent opacity={.5}/></mesh>
     <ModelNameplate label={modelLabel} />
   </group>
