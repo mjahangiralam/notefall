@@ -6,7 +6,7 @@ import { listedCount, presetMenu } from '../audio/soundfont/presetMenu'
 import { pickAndImportSoundfont, type ActionResult } from '../projects/actions'
 import { useStore } from '../store'
 import { trackPresetKey } from '../audio/trackSoundfonts'
-import { Icon, MenuItem, MenuPopover, MenuSection, MenuSelect, MenuSeparator, SubmenuTrigger } from './kit'
+import { Icon, MenuItem, MenuPopover, MenuSection, MenuSelect, MenuSeparator, SubmenuTrigger, Switch, Select } from './kit'
 import { showAlert } from './confirm'
 import { ScopeNote, SearchableBlock } from './controls'
 
@@ -96,7 +96,7 @@ export function PianoSoundRows() {
           </MenuSelect>
         </FieldRow>
       </SearchableBlock>
-      {plays && file && presetKey && <SearchableBlock label="Multi-instrument MIDI"><div className="grid gap-2 text-xs"><label className="flex items-center gap-2"><input type="checkbox" checked={multi} disabled={transport==='playing'} onChange={e=>change({multiInstrument:e.target.checked})}/> Multi-instrument MIDI (GM / SF2)</label>{multi && <><p className="text-ink-muted">Auto uses MIDI program numbers and bank 128 for drums. A complete General MIDI SoundFont is recommended.</p>{song?.tracks.map((track,i)=>track.hasNotes && <label key={i} className="grid gap-1"><span>{track.name}</span><select className="w-full rounded border bg-canvas p-1 text-ink" disabled={transport==='playing'} value={assignments[String(i)] ?? ''} onChange={e=>{const next={...assignments};if(e.target.value)next[String(i)]=e.target.value;else delete next[String(i)];change({trackPresets:next})}}><option value="">Auto · {file.presets.find(p=>p.key===trackPresetKey(file,track,undefined,presetKey))?.name ?? 'Fallback'}</option>{file.presets.map(p=><option key={p.key} value={p.key}>{p.name} ({p.key})</option>)}</select>{(track.percussion || track.channel===9) && !file.presets.some(p=>p.bank===128) && <span className="text-ink-muted">This bank has no GM drum presets.</span>}</label>)}</>}</div></SearchableBlock>}
+      {plays && file && presetKey && <SearchableBlock label="Multi-instrument MIDI"><div className="grid gap-2 text-xs"><Switch isSelected={multi} isDisabled={transport==='playing'} onChange={v=>change({multiInstrument:v})}>Multi-instrument MIDI (GM / SF2)</Switch>{multi && <><p className="text-ink-muted">Auto uses MIDI program numbers and bank 128 for drums. A complete General MIDI SoundFont is recommended.</p>{song?.tracks.map((track,i)=>track.hasNotes && <label key={i} className="grid gap-1"><span>{track.name}</span><Select aria-label={'Instrument for '+track.name} isDisabled={transport==='playing'} value={assignments[String(i)] || 'auto'} onChange={v=>{const next={...assignments};if(v!=='auto')next[String(i)]=v;else delete next[String(i)];change({trackPresets:next})}} options={[{value:'auto',label:'Auto · '+(file.presets.find(p=>p.key===trackPresetKey(file,track,undefined,presetKey))?.name ?? 'Fallback')},...file.presets.map(p=>({value:p.key,label:p.name+' ('+p.key+')'}))]}/>{(track.percussion || track.channel===9) && !file.presets.some(p=>p.bank===128) && <span className="text-ink-muted">This bank has no GM drum presets.</span>}</label>)}</>}</div></SearchableBlock>}
       {plays && menu && presetKey && listedCount(menu) > 1 && (
         <SearchableBlock label={t('soundfont.instrument')}>
           <FieldRow label={t('soundfont.instrument')}>

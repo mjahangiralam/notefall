@@ -1,3 +1,5 @@
+import { Dialog, Progress, Button } from './kit'
+import { StudioRange, StudioSelect, StudioButton } from './StudioControls'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_TRANSCRIPTION, transcriptionSong, type TranscriptionMode } from '../musicAnalysis/audioTranscription'
 import type { NoteEvent } from '../midi/types'
@@ -49,18 +51,18 @@ export function AudioToMidi(){
  const midiFile=()=>result?new File([serializeMidi(transcriptionSong(result.notes,result.name),{preserveTracks:true})],result.name+'.mid',{type:'audio/midi'}):null
  const download=()=>{const f=midiFile();if(!f)return;const url=URL.createObjectURL(f);const a=document.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
  const load=async()=>{const f=midiFile();if(!f)return;setLoading(true);try{const r=await openProjectFromFile(f);if(r.kind==='error')setStatus(r.message);else if(r.kind==='ok'){setStatus('MIDI opened in NoteFall.');setOpen(false)}}catch(e){setStatus(String(e))}finally{setLoading(false)}}
- return <div className="relative">
-  <button type="button" className="rounded px-2 py-1 text-xs hover:bg-white/15" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>Audio → MIDI</button>
-  {open&&<div role="region" aria-label="Audio to MIDI converter" className="absolute left-0 top-full mt-2 grid w-[min(340px,85vw)] max-h-[65vh] gap-3 overflow-auto rounded-xl border border-white/20 bg-[#111827] p-4 text-xs text-white shadow-xl" onWheel={e=>e.stopPropagation()} onPointerDown={e=>e.stopPropagation()}>
-   <div className="flex items-center justify-between"><strong className="text-sm">Audio to MIDI</strong><button type="button" onClick={()=>setOpen(false)} aria-label="Close converter">✕</button></div>
-   <p className="text-white/75">Local transcription. Melody mode works best with isolated voice or instruments; chord mode is experimental, not full orchestra separation. Your audio stays on this device.</p>
-   <label className="grid gap-1">MP3, WAV, M4A, OGG, FLAC (browser-supported)<input aria-label="Audio file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.aiff" disabled={busy} className="w-full" onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);setStatus('')}}/></label>
-   <label className="grid gap-1">Detection mode<select className="rounded bg-slate-700 p-2" value={mode} disabled={busy} onChange={e=>{setMode(e.target.value as TranscriptionMode);setResult(null)}}><option value="melody">Single melody (recommended)</option><option value="chords">Multiple pitches / chords (experimental)</option></select></label>
-   <label>Sensitivity: {Math.round(sensitivity*100)}%<input type="range" className="w-full" min="0" max="1" step=".05" value={sensitivity} disabled={busy} onChange={e=>{setSensitivity(Number(e.target.value));setResult(null)}}/></label>
-   <label>Minimum note length: {Math.round(minDuration*1000)} ms<input type="range" className="w-full" min=".05" max=".5" step=".025" value={minDuration} disabled={busy} onChange={e=>{setMinDuration(Number(e.target.value));setResult(null)}}/></label>
-   {busy?<><progress className="w-full" value={progress} max="1"/><button type="button" className="rounded bg-slate-700 p-2" onClick={cancel}>Cancel conversion</button></>:<button type="button" disabled={!file||loading} className="rounded bg-sky-600 p-2 font-semibold disabled:opacity-40" onClick={()=>void run()}>Convert audio</button>}
+ return <>
+  <Button size="sm" aria-expanded={open} onPress={()=>setOpen(true)}>Audio → MIDI</Button>
+  <Dialog title="Audio to MIDI" isOpen={open} onOpenChange={setOpen} width={460} dismissable={!busy&&!loading} actions={<StudioButton disabled={busy||loading} onClick={()=>setOpen(false)}>Close</StudioButton>}>
+   <div className="grid gap-3">
+   <p className="text-ink-muted">Local transcription. Melody mode works best with isolated voice or instruments; chord mode is experimental, not full orchestra separation. Your audio stays on this device.</p>
+   <label className="grid gap-1">MP3, WAV, M4A, OGG, FLAC (browser-supported)<input aria-label="Audio file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.aiff" disabled={busy} className="w-full rounded-field bg-fill-field text-ink file:mr-2 file:rounded-field file:border-0 file:bg-fill-selected file:px-3 file:py-2 file:text-ink" onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);setStatus('')}}/></label>
+   <div className="grid gap-1"><span className="text-ink-muted">Detection mode</span><StudioSelect label="Detection mode" value={mode} disabled={busy} onChange={v=>{setMode(v as TranscriptionMode);setResult(null)}} options={[{value:'melody',label:'Single melody (recommended)'},{value:'chords',label:'Multiple pitches / chords (experimental)'}]}/></div>
+   <StudioRange label="Sensitivity" display={Math.round(sensitivity*100)+'%'} min={0} max={1} step={.05} value={sensitivity} disabled={busy} onChange={v=>{setSensitivity(v);setResult(null)}}/>
+   <StudioRange label="Minimum note length" display={Math.round(minDuration*1000)+' ms'} min={.05} max={.5} step={.025} value={minDuration} disabled={busy} onChange={v=>{setMinDuration(v);setResult(null)}}/>
+   {busy?<><Progress label="Conversion progress" value={progress}/><StudioButton type="button"  onClick={cancel}>Cancel conversion</StudioButton></>:<StudioButton type="button" disabled={!file||loading} primary onClick={()=>void run()}>Convert audio</StudioButton>}
    {status&&<p role="status">{status}</p>}
-   {result&&<div className="grid gap-2"><button type="button" className="rounded bg-sky-600 p-2" disabled={loading||transport==='playing'} onClick={()=>void load()}>Open editable MIDI in NoteFall</button><button type="button" className="rounded border border-white/30 p-2" onClick={download}>Download .mid</button></div>}
-  </div>}
- </div>
+   {result&&<div className="grid gap-2"><StudioButton type="button" primary disabled={loading||transport==='playing'} onClick={()=>void load()}>Open editable MIDI in NoteFall</StudioButton><StudioButton type="button"  onClick={download}>Download .mid</StudioButton></div>}
+  </div></Dialog>
+ </>
 }

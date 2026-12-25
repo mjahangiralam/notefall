@@ -5,6 +5,7 @@ import { DropZone } from 'react-aria-components'
 import { Toolbar } from './Toolbar'
 import { Inspector } from './Inspector'
 import { Viewport } from './Viewport'
+import { VisualizationModePicker } from './VisualizationModePicker'
 import { TimelineEditor } from './TimelineEditor'
 import { ConfirmModal } from './ConfirmModal'
 import { PhotoNotices } from './look/PhotoNotices'
@@ -332,6 +333,7 @@ export function Layout() {
       <Viewport />
       <HandVideoSetup />
       <Toolbar />
+      <VisualizationModePicker />
       <Inspector />
       <TimelineEditor />
       <TransportPill />
