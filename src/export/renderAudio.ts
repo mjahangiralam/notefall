@@ -1,4 +1,5 @@
 import type { PianoSource } from '../audio/pianoSource'
+import { localGMSource } from '../audio/localGM'
 import { trackGain, trackMix } from '../audio/trackMixer'
 import { songExpressionAt, songExpressionPoints } from '../midi/expressionMap'
 import { midiToTimeline } from '../midi/speedMap'
@@ -42,6 +43,7 @@ export async function renderSongAudio(
   pianoSource?: PianoSource,
 ): Promise<AudioBuffer> {
   if (signal?.aborted) throw new AudioRenderAborted()
+  if(!pianoSource&&settings.studioLocalBank)pianoSource=localGMSource()
   const timeline = computeExportTimeline(song, settings, userAudio ?? null)
   const { totalDuration } = timeline
   const length = Math.max(1, Math.ceil(totalDuration * sampleRate))

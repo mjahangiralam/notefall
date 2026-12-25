@@ -310,6 +310,7 @@ export async function createPiano(
   limiter.release.value = 0.12
   const limiterTrim = context.createGain()
   const expressionGain=context.createGain()
+  let lastExpression=1
   const stereoPan=context.createStereoPanner()
   const trackBass=context.createBiquadFilter();trackBass.type='lowshelf';trackBass.frequency.value=180
   const trackTreble=context.createBiquadFilter();trackTreble.type='highshelf';trackTreble.frequency.value=3500
@@ -639,7 +640,7 @@ export async function createPiano(
       pedalNoiseVolume = Math.max(0, Math.min(0.5, volume))
     },
     setTrackMix(pan,bass,treble) { ramp(stereoPan.pan,Math.max(-1,Math.min(1,pan)));ramp(trackBass.gain,bass);ramp(trackTreble.gain,treble) },
-    setExpression(value) { ramp(expressionGain.gain,Math.max(0,Math.min(1,value)),0.012) },
+    setExpression(value) { const next=Math.max(0,Math.min(1,value));if(Math.abs(next-lastExpression)<.0001)return;lastExpression=next;ramp(expressionGain.gain,next,0.012) },
     scheduleExpression(points) { const param=expressionGain.gain;param.cancelScheduledValues(0);param.setValueAtTime(points[0]?.value??1,0);for(const p of points){if(p.time>=0)param.linearRampToValueAtTime(p.value,p.time)} },
     setVolume(value) {
       // Clamp to non-negative; >1 is allowed for boost (caller's choice).

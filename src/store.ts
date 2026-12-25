@@ -81,6 +81,7 @@ type SettingsBase = {
   trackPresets: Record<string, string>
   trackMixer: TrackMixer
   studioLocalBank: boolean
+  studioDirector: boolean
   // Layout
   // On-screen keyboard position: 0 = its front edge on the bottom of the
   // view, 1 = its back edge on the top. Applied as a lens shift, so the
@@ -909,6 +910,7 @@ export const defaultSettings: Settings = {
   trackPresets: {},
   trackMixer: {},
   studioLocalBank: true,
+  studioDirector: false,
   keyboardScreenY: 0.27,
   cameraFov: 32,
   cameraPos: [0, 0, 12],
@@ -1474,6 +1476,7 @@ const RESET_PRESERVED_KEYS = [
  */
 const SONG_TIED_KEYS = [
   'trackMixer',
+  'studioDirector',
   // Pins
   'settingsKeyframes',
   // MIDI clip position + length (trim)

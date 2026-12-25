@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useStore } from '../store'
 import { audioEngine } from '../audio/engine'
+import { songExpressionAt } from '../midi/expressionMap'
 import type { NoteEvent, ParsedSong } from '../midi/types'
 import { buildScoreParts, paginateScoreParts, type ScoreClef, type ScorePart } from './scoreLayout'
 
@@ -188,6 +189,7 @@ function paintScore(ctx: CanvasRenderingContext2D, song: ParsedSong | null, t: n
         const x = LEFT + j * MEASURE_W
         line(ctx, x, top, x, bottom)
       }
+      if(song&&staveIndex===0){ctx.font='italic bold 21px Georgia, serif';ctx.fillStyle='#334155';for(let m=0;m<MEASURES;m++){const v=songExpressionAt(song,(first+m)*bar);ctx.fillText(v<.3?'pp':v<.48?'p':v<.68?'mp':v<.85?'mf':v<.95?'f':'ff',LEFT+m*MEASURE_W+18,bottom+27)}}
       for (let m = 0; m < MEASURES; m++) {
         const start = (first + m) * bar
         const end = start + bar

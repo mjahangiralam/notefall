@@ -23,11 +23,13 @@ export const VIDEO_CODECS: VideoCodecMap = {
       muxAudioCodec: 'aac',
     },
     pickCodecString(width, height, fps) {
-      const macroblocksPerSec = ((width * height) / 256) * fps
-      if (macroblocksPerSec <= 245_760) return 'avc1.640028'
-      if (macroblocksPerSec <= 491_520) return 'avc1.640029'
-      if (macroblocksPerSec <= 589_824) return 'avc1.640032'
-      return 'avc1.640033'
+      const blocks = Math.ceil(width/16)*Math.ceil(height/16)
+      const rate = blocks*fps
+      if (blocks<=8192 && rate<=245_760) return 'avc1.640028'
+      if (blocks<=8704 && rate<=522_240) return 'avc1.64002A'
+      if (blocks<=22080 && rate<=589_824) return 'avc1.640032'
+      if (blocks<=36864 && rate<=983_040) return 'avc1.640033'
+      return 'avc1.640034'
     },
   },
   vp9: {

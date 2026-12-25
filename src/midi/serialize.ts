@@ -27,6 +27,7 @@ export function serializeMidi(
   options: SerializeOptions = {},
 ): ArrayBuffer {
   const midi = new Midi()
+  if(song.notation){midi.header.setTempo(Math.max(20,Math.min(300,song.notation.bpm)));midi.header.timeSignatures.push({ticks:0,timeSignature:[song.notation.numerator,song.notation.denominator]});midi.header.update()}
   if (options.preserveTracks) {
     // Multi-track output. Emit one SMF track for EVERY index
     // 0..max (empty ones included, e.g. a source tempo track) so each

@@ -6,6 +6,8 @@ import { useStore } from '../store'
 import type { NoteEvent, TrackInfo } from '../midi/types'
 import { modelForTrack } from './instrumentAppearance'
 import { InstrumentModelMesh } from './InstrumentModels'
+import { getResolvedSettings } from './automatedSettings'
+import { songExpressionAt } from '../midi/expressionMap'
 
 /** Free-orbit camera: left-drag to orbit, wheel to zoom. Slow cinematic orbit
  * advances from the song's virtual clock, so exports follow the same path. */
@@ -49,13 +51,16 @@ export function SpaceCamera() {
     }
   }, [gl])
   useFrame(() => {
-    const a = angle.current + audioEngine.currentSongTime() * 0.035
-    const h = elevation.current
-    const d = distance.current
+    const t=audioEngine.currentSongTime(),s=getResolvedSettings()
+    const directed=s.studioDirector&&s.settingsKeyframes.length>0
+    const a = angle.current + t * 0.035 + (directed?s.cameraPos[0]*.15:0)
+    const h = THREE.MathUtils.clamp(elevation.current+(directed?s.cameraPos[1]*.07:0),.08,.95)
+    const d = THREE.MathUtils.clamp(distance.current*(directed?Math.abs(s.cameraPos[2])/12:1),9,23)
     camera.position.set(Math.sin(a) * d * Math.cos(h), 1.0 + d * Math.sin(h), Math.cos(a) * d * Math.cos(h))
     if ('fov' in camera) {
       const c = camera as THREE.PerspectiveCamera
-      if (c.fov !== 43) { c.fov = 43; c.updateProjectionMatrix() }
+      const fov=directed?Math.max(30,Math.min(55,s.cameraFov+8)):43
+      if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix() }
     }
     camera.lookAt(0, -0.05, 0)
   })
@@ -111,6 +116,7 @@ function ModelNameplate({ label }: { label: string }) {
 function SpaceInstrument({ index, track, notes, position, scaleFactor }: { index: number; track: TrackInfo; notes: readonly NoteEvent[]; position: [number, number, number]; scaleFactor: number }) {
   const group = useRef<THREE.Group>(null)
   const light = useRef<THREE.PointLight>(null)
+  const mechanism = useRef<THREE.Group>(null)
   const model = modelForTrack(track)
   const modelLabel = track.instrumentName || (track.name && !/^Track \d+$/i.test(track.name) ? track.name : model.replace(/([a-z])([A-Z])/g, '$1 $2'))
   const tint = useStore((s) => s.settings.trackColors[String(index)] ?? s.settings.noteColor)
@@ -118,15 +124,17 @@ function SpaceInstrument({ index, track, notes, position, scaleFactor }: { index
     const t = audioEngine.currentMidiTime()
     const pulse = recentStrike(notes, t)
     if (group.current) {
-      group.current.scale.setScalar(scaleFactor * (1 + pulse * 0.09))
-      group.current.position.y = position[1] + pulse * 0.22
-      group.current.rotation.y = Math.sin(t * 0.6 + index) * 0.025
+      group.current.scale.setScalar(scaleFactor)
+      group.current.position.y = position[1]
+      group.current.rotation.y = Math.atan2(-position[0],-position[2])
     }
+    if(mechanism.current){const m=mechanism.current;m.rotation.set(0,0,0);m.position.set(0,0,0);if(model==='drums'||model==='mallets'||model==='bells')m.position.y=-pulse*.055;else if(model==='violin'||model==='cello'||model==='guitar'||model==='bass'||model==='harp')m.rotation.z=Math.sin(t*12)*pulse*.035;else if(model==='trumpet'||model==='trombone'||model==='tuba'||model==='saxophone'||model==='flute'||model==='clarinet'||model==='oboe')m.rotation.x=-pulse*.025;else m.position.y=-pulse*.012}
     if (light.current) light.current.intensity = 0.3 + pulse * 4
   })
   return <group ref={group} position={position}>
     <pointLight ref={light} color={tint} distance={4} intensity={0.5} />
-    <InstrumentModelMesh model={model} tint={tint} />
+    <group ref={mechanism}><InstrumentModelMesh model={model} tint={tint} /></group>
+    <mesh rotation={[-Math.PI/2,0,0]} position={[0,.015,0]}><ringGeometry args={[.78,.82,48]}/><meshBasicMaterial color={tint} transparent opacity={.5}/></mesh>
     <ModelNameplate label={modelLabel} />
   </group>
 }
@@ -146,6 +154,7 @@ function checkerTexture(): THREE.CanvasTexture {
   return texture
 }
 
+function StageLighting(){const key=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.SpotLight>(null);useFrame(()=>{const s=getResolvedSettings(),song=useStore.getState().song,t=audioEngine.currentMidiTime(),v=song?songExpressionAt(song,t):1;const amount=s.studioDirector?Math.max(.5,Math.min(2, s.noteLightIntensity))*(.65+.35*v):1;if(key.current)key.current.intensity=2.3*amount;if(fill.current){fill.current.intensity=3.5*amount;if(s.studioDirector)fill.current.color.set(s.backgroundColor).lerp(new THREE.Color('#7dd3fc'),.7)}});return <><directionalLight ref={key} castShadow shadow-mapSize={[1024,1024]} position={[-5,9,6]} intensity={2.3} color="#dbeafe"/><spotLight ref={fill} position={[2,9,-4]} intensity={3.5} angle={.55} penumbra={.7} color="#7dd3fc"/></>}
 export function SpaceView() {
   const song = useStore((s) => s.song)
   const checker = useMemo(checkerTexture, [])
@@ -164,8 +173,8 @@ export function SpaceView() {
   }, [song])
   return <group>
     <hemisphereLight args={['#dbeafe', '#172033', 1.45]} />
-    <directionalLight castShadow shadow-mapSize={[1024, 1024]} position={[-5, 9, 6]} intensity={2.3} color="#dbeafe" />
-    <spotLight position={[2, 9, -4]} intensity={3.5} angle={0.55} penumbra={0.7} color="#7dd3fc" />
+    <StageLighting />
+    {Array.from({length:24},(_,i)=>{const a=i*Math.PI/12;return <mesh key={i} position={[Math.cos(a)*5.5,-1.08,Math.sin(a)*5.5]}><sphereGeometry args={[.055,10,8]}/><meshBasicMaterial color="#d7a96d"/></mesh>})}
     <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.65, 0]}>
       <planeGeometry args={[180, 180]} />
       <meshStandardMaterial map={checker} metalness={0.08} roughness={0.8} />
