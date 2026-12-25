@@ -202,6 +202,13 @@ export class AudioEngine {
   }
   private song: ParsedSong | null = null
 
+  private practiceGate: {time:number; reached:boolean; onReach:()=>void; onCancel:()=>void} | null = null
+  /** Cap the real transport at the next required note, without sounding the reference MIDI. */
+  setPracticeGate(time:number,onReach:()=>void,onCancel:()=>void):void { this.practiceGate={time:Math.max(0,time),reached:false,onReach,onCancel} }
+  isPracticing():boolean {return this.practiceGate!==null}
+  isPracticeWaiting():boolean {return this.practiceGate?.reached??false}
+  endPractice():void {this.pause();this.practiceGate=null}
+  private cancelPractice():void {const gate=this.practiceGate;if(!gate)return;this.endPractice();gate.onCancel()}
   private playing = false
   private startedAt = 0 // clock.now() at last play
   private offsetAtStart = 0 // song time at startedAt
@@ -544,6 +551,7 @@ export class AudioEngine {
     for (const p of this.trackPianos.values()) p.setVelocityCompensation(this.velocityCompensation)
   }
   setTranspose(semitones: number): void {
+    if(this.transpose!==Math.round(semitones))this.cancelPractice()
     this.transpose = Math.round(semitones)
     this.prefetchSong(true)
   }
@@ -607,6 +615,7 @@ export class AudioEngine {
    */
   setMidiOffset(seconds: number): void {
     if (this.midiOffsetSec === seconds) return
+    this.cancelPractice()
     this.midiOffsetSec = seconds
     // Re-walk indices so the next tick's `n.time <= midiSongTime`
     // comparison aligns to the new offset. Without this, dragging the
@@ -626,6 +635,7 @@ export class AudioEngine {
    */
   setMidiTrim(start: number, end: number | null): void {
     if (this.midiTrimStart === start && this.midiTrimEnd === end) return
+    this.cancelPractice()
     this.midiTrimStart = start
     this.midiTrimEnd = end
     if (this.song) this.recomputeIndices(this.currentSongTime())
@@ -671,6 +681,7 @@ export class AudioEngine {
    * jumps, so this only matters for sweeping mid-play edits.
    */
   setSpeedAutomation(points: readonly SpeedPoint[]): void {
+    this.cancelPractice()
     this.speedMap = buildSpeedMap(points)
     if (this.song) this.recomputeIndices(this.currentSongTime())
     this.prefetchSong(true)
@@ -728,7 +739,7 @@ export class AudioEngine {
    *   - audio is past its end (relPos ≥ duration): nothing to play
    */
   private startUserAudioFromCurrent(): void {
-    if (!this.userAudioBuffer || devNoAudio()) return
+    if (!this.userAudioBuffer || devNoAudio() || this.practiceGate) return
     const gain = this.ensureUserAudioGain()
     if (!gain) return
     const ctx = gain.context as AudioContext
@@ -831,6 +842,7 @@ export class AudioEngine {
   }
 
   loadSong(song: ParsedSong): void {
+    this.cancelPractice()
     this.releaseAll()
     this.clearTrackPianos()
     this.stopUserAudioSource()
@@ -862,6 +874,7 @@ export class AudioEngine {
    * exactly as it would have if the user hadn't edited at all.
    */
   updateSong(song: ParsedSong): void {
+    this.cancelPractice()
     const t = this.currentSongTime()
     const newById = new Map<number, ParsedSong['notes'][number]>()
     for (const n of song.notes) newById.set(n.id, n)
@@ -926,7 +939,7 @@ export class AudioEngine {
   }
 
   async play(): Promise<void> {
-    if (!this.hasTimeline()) return
+    if (!this.hasTimeline() || this.practiceGate?.reached) return
     startAudioContext()
     this.prefetchSong(true)
     this.startedAt = now()
@@ -953,6 +966,7 @@ export class AudioEngine {
   }
 
   stop(): void {
+    this.cancelPractice()
     this.playing = false
     this.offsetAtStart = 0
     this.noteIdx = 0
@@ -965,6 +979,7 @@ export class AudioEngine {
   }
 
   seek(tlAudio: number): void {
+    this.cancelPractice()
     const wasPlaying = this.playing
     // `tlAudio` is the engine's INTERNAL time axis (wall-clock × rate
     // since playback start). Aligned with the AudioContext schedule
@@ -1105,12 +1120,13 @@ export class AudioEngine {
       this.startedAt += wall - this.stalledAt
       this.stalledAt = null
     }
-    return this.offsetAtStart + (wall - this.startedAt) * this.rate
+    const elapsed=this.offsetAtStart + (wall - this.startedAt) * this.rate
+    return this.practiceGate&&!this.silent?Math.min(elapsed,this.practiceGate.time):elapsed
   }
 
   /** True while the realtime piano's AudioContext cannot sound (never in an export or dev no-audio). */
   private audioStalled(): boolean {
-    if (this.silent || !this.piano || devNoAudio()) return false
+    if (this.silent || this.practiceGate || !this.piano || devNoAudio()) return false
     return (this.piano.context as AudioContext).state !== 'running'
   }
 
@@ -1428,8 +1444,8 @@ export class AudioEngine {
     // In silent mode (export pass) we operate without a sampler — the
     // tick still walks the song to fire listener events for the
     // visual layer, but no audio is scheduled.
-    if (!this.silent && !this.piano && !devNoAudio()) return
-    if (!this.silent && this.piano) {
+    if (!this.silent && !this.practiceGate && !this.piano && !devNoAudio()) return
+    if (!this.silent && !this.practiceGate && this.piano) {
       // Some browsers suspend the AudioContext on background tabs even with
       // sources active; nudge it back to running so scheduled notes still fire.
       // The realtime engine always runs against an AudioContext (Tone's
@@ -1441,7 +1457,11 @@ export class AudioEngine {
       if (realCtx.state !== 'running') return
     }
     const songTime = this.currentSongTime()
-    if (!this.silent) this.prefetchSong(false)
+    const gate=this.practiceGate
+    if(!this.silent&&gate&&!gate.reached&&songTime>=gate.time-1e-7){
+      gate.reached=true;this.pause();gate.onReach();return
+    }
+    if (!this.silent&&!gate) this.prefetchSong(false)
     // Notes + pedals are stored in MIDI-time. With speed automation
     // the timeline ↔ MIDI relationship is non-linear, so we go
     // through the speed map. Without a curve, `timelineToMidi` is
@@ -1458,7 +1478,7 @@ export class AudioEngine {
       const pedalEv = this.song.pedals[this.pedalIdx]
       this.pedalValue = pedalEv.value
       // The noise of the dampers lifting / falling (only for a sounding song pedal).
-      if (this.pedalEnabled && !this.silent && this.piano) {
+      if (this.pedalEnabled && !this.silent && !this.practiceGate && this.piano) {
         const noise = this.songPedalNoise.feed(pedalEv.value, pedalEv.time)
         if (noise) this.piano.pedalNoise(noise.kind, noise.strength, this.piano.context.currentTime + 0.015)
       } else {
@@ -1507,7 +1527,7 @@ export class AudioEngine {
       const soft = softPedalNote(softValueAt(this.song.controls, n.time), this.softPedalStrength, shaped)
       const voicePiano = this.pianoForTrack(n.track)
       const stopFn =
-        this.silent || !voicePiano
+        this.silent || this.practiceGate || !voicePiano
           ? noopStop
           : voicePiano.start(playedMidi, shaped * soft.velocityScale, audioBase + offset, `s${n.id}`, soft.cutoffHz, 'song')
       // Clamp note-off to the trim end so a note that originally
@@ -1598,6 +1618,7 @@ export class AudioEngine {
    * the rendered visualization.
    */
   beginExportPlayback(): void {
+    this.cancelPractice()
     if (this.savedExportState) return
     this.savedExportState = { rate: this.rate }
     this.releaseAll()

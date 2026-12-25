@@ -26,6 +26,8 @@ class MidiInputManager {
   // if the user changes the transpose between noteOn and noteOff.
   private activeNotes = new Map<number, () => void>()
   private listeners = new Set<() => void>()
+  private pitchListeners=new Set<(midi:number,on:boolean)=>void>()
+  addPitchListener(fn:(midi:number,on:boolean)=>void):()=>void{this.pitchListeners.add(fn);return ()=>{this.pitchListeners.delete(fn)}}
   private readonly handleStateChange = () => this.onStateChange()
   private readonly handleMessage = (e: MIDIMessageEvent) => this.onMessage(e.data)
   private lastStateKey = ''
@@ -215,6 +217,7 @@ class MidiInputManager {
     // Out of MIDI range after transpose → silently drop. Common when the
     // user's keyboard already covers the extreme range and they shift it.
     if (transposed < 0 || transposed > 127) return
+    this.pitchListeners.forEach(fn=>fn(transposed,true))
     markLivePlay('midi')
     // Same-pitch retrigger: release the previous voice first to avoid the
     // stuck-note state where the second Note Off only releases one of two
@@ -226,6 +229,7 @@ class MidiInputManager {
   }
 
   private noteOff(midi: number): void {
+    this.pitchListeners.forEach(fn=>fn(midi+this.transpose,false))
     const release = this.activeNotes.get(midi)
     if (release) {
       release()

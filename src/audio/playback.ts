@@ -25,7 +25,8 @@ function resetEditorState(): void {
 
 export async function playSong(): Promise<void> {
   const { song, setLoadStatus, setTransport } = useStore.getState()
-  if (!audioEngine.hasTimeline()) return
+  if (!audioEngine.hasTimeline() || audioEngine.isPracticeWaiting()) return
+  if(audioEngine.isPracticing()){await audioEngine.play();setTransport('playing');return}
   // Before the first await (see startAudioContext): the sample download below
   // can take seconds, too late for Safari to start the context.
   startAudioContext()
