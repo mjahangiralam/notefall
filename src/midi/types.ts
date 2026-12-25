@@ -31,7 +31,7 @@ export type ControlEvent = {
 }
 
 /** CC numbers kept in `ParsedSong.controls`. */
-export const KEPT_CONTROLS = [66, 67] as const
+export const KEPT_CONTROLS = [11, 66, 67] as const
 
 /**
  * Per-track metadata pulled from the SMF. Index in `ParsedSong.tracks`
@@ -44,6 +44,12 @@ export const KEPT_CONTROLS = [66, 67] as const
  * stay in lockstep with `NoteEvent.track`.
  */
 export type TrackInfo = {
+  /** Original General MIDI metadata; optional for existing projects and live recordings. */
+  channel?: number | null
+  program?: number | null
+  instrumentName?: string | null
+  instrumentFamily?: string | null
+  percussion?: boolean
   name: string
   /** True when the track contained at least one note. UI hides
    *  note-less tracks (tempo / meta) from the per-track colour list. */
@@ -51,6 +57,9 @@ export type TrackInfo = {
 }
 
 export type ParsedSong = {
+  notation?: { bpm: number; numerator: number; denominator: number }
+  /** Legacy custom expression points; new MIDI imports retain CC11 in controls. */
+  expressions?: import('./expressionMap').ExpressionPoint[]
   name: string
   duration: number
   notes: NoteEvent[]

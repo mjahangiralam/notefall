@@ -53,6 +53,8 @@ export function serializeMidi(
       // `parseMidi` picks it up unchanged.
       const meta = song.tracks[idx]
       if (meta?.name) t.name = meta.name
+      if (typeof meta?.channel === 'number') t.channel = meta.channel
+      if (typeof meta?.program === 'number') t.instrument.number = meta.program
       trackByIdx.set(idx, t)
     }
     for (const n of song.notes) {
@@ -65,7 +67,7 @@ export function serializeMidi(
         velocity: n.velocity,
       })
     }
-    if (song.pedals.length > 0 && noteTrackIndices.length > 0) {
+    if (noteTrackIndices.length > 0) {
       const pedalTrack = trackByIdx.get(noteTrackIndices[0])!
       for (const p of song.pedals) {
         pedalTrack.addCC({ number: 64, time: p.time, value: p.value })

@@ -8,6 +8,22 @@ import { useHandVideo } from '../video/handVideo'
 import { Button, GEOMETRY, Icon, IconButton, Panel, ToggleButton, usePresence } from './kit'
 import { useShell } from './shell/uiState'
 import { Timeline } from './Timeline'
+import { analyzeSong } from '../musicAnalysis/analyzeSong'
+import { generateSmartSpeed } from '../musicAnalysis/smartSpeed'
+import { generateSmartPins } from '../musicAnalysis/smartPins'
+
+function applySmartVisualAutomation() {
+  const state = useStore.getState()
+  if (!state.song) return
+  const analysis = analyzeSong(state.song)
+  const speed = generateSmartSpeed(state.song, analysis, state.settings.midiSpeedAutomation)
+  const pins = generateSmartPins(analysis, state.settings, speed)
+  state.beginSettingsEdit()
+  try {
+    useStore.setState({ editingKeyframeTime: null })
+    useStore.getState().updateSettings({ midiSpeedAutomation: speed, settingsKeyframes: pins })
+  } finally { useStore.getState().endSettingsEdit() }
+}
 
 /**
  * Resize handle pinned to the top edge of the editor. Drag UP to
@@ -125,6 +141,7 @@ export function TimelineEditor() {
             {t('addKeyframe.label')}
           </Button>
         )}
+        {song && <Button size="sm" onPress={applySmartVisualAutomation}>Smart speed + pins</Button>}
         <ToggleButton
           isSelected={follow}
           onChange={(v) => updateSettings({ followPlayhead: v })}

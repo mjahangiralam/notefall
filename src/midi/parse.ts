@@ -38,6 +38,11 @@ export async function parseMidi(file: ArrayBuffer, name: string): Promise<Parsed
     tracks.push({
       name: rawName.length > 0 ? rawName : `Track ${trackIdx + 1}`,
       hasNotes: track.notes.length > 0,
+      channel: track.channel,
+      program: track.instrument.number,
+      instrumentName: track.instrument.name,
+      instrumentFamily: track.instrument.family,
+      percussion: track.instrument.percussion,
     })
   })
 
@@ -46,6 +51,7 @@ export async function parseMidi(file: ArrayBuffer, name: string): Promise<Parsed
   controls.sort((a, b) => a.time - b.time)
 
   return {
+    notation: { bpm: midi.header.tempos[0]?.bpm ?? 120, numerator: midi.header.timeSignatures[0]?.timeSignature[0] ?? 4, denominator: midi.header.timeSignatures[0]?.timeSignature[1] ?? 4 },
     name,
     duration: midi.duration,
     notes,
