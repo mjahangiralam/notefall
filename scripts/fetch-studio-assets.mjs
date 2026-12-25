@@ -4,7 +4,7 @@ import path from 'node:path'
 const out='public/studio-assets'
 const sf='https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60/'
 const assets=[
- {name:'grand-piano.glb',kind:'glb',url:'https://tevy.dev/models/grand-piano/v1/lod0.glb',license:'CC0-1.0',source:'https://tevy.dev/models/grand-piano'},
+ {name:'grand-piano.glb',kind:'glb',url:'https://www.innerscene.com/api/library/grand-piano-open-lid-b0c88240/download',license:'CC0-1.0',source:'https://www.innerscene.com/tools/library/3d-parts/grand-piano-open-lid-b0c88240'},
  {name:'violin.glb',kind:'glb',url:'https://www.innerscene.com/api/library/violin-f404517d/download',license:'CC0-1.0',source:'https://www.innerscene.com/tools/library/3d-parts/violin-f404517d'},
  {name:'cello.glb',kind:'glb',url:'https://www.innerscene.com/api/library/cello-f81850b3/download',license:'CC0-1.0',source:'https://www.innerscene.com/tools/library/3d-parts/cello-f81850b3'},
  {name:'french-horn.glb',kind:'glb',url:'https://www.innerscene.com/api/library/french-horn-cca46265/download',license:'CC0-1.0',source:'https://www.innerscene.com/tools/library/3d-parts/french-horn-cca46265'},
