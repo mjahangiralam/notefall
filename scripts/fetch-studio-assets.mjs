@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 const out='public/studio-assets'
 const sf='https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60/'
+const knownBankHash='9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe'
+const checkBank=(data,kind)=>{if(kind==='sf2'&&createHash('sha256').update(data).digest('hex')!==knownBankHash)throw Error('Unexpected SoundFont SHA-256')}
 const assets=[
  {name:'grand-piano.glb',kind:'glb',url:'https://www.innerscene.com/api/library/grand-piano-open-lid-b0c88240/download',license:'CC0-1.0',source:'https://www.innerscene.com/tools/library/3d-parts/grand-piano-open-lid-b0c88240'},
  {name:'violin.glb',kind:'glb',url:'https://www.innerscene.com/api/library/violin-f404517d/download',license:'CC0-1.0',source:'https://www.innerscene.com/tools/library/3d-parts/violin-f404517d'},
@@ -25,15 +27,16 @@ await mkdir(out,{recursive:true})
 const results=await Promise.allSettled(assets.map(async a=>{
  const target=path.join(out,a.name)
  let data
- try{data=await readFile(target);validate(data,a.kind)}catch{
+ try{data=await readFile(target);validate(data,a.kind);checkBank(data,a.kind)}catch{
   let error
-  for(let attempt=0;attempt<3;attempt++){
-   try{const response=await fetch(a.url,{signal:AbortSignal.timeout(30000),headers:{'User-Agent':'NoteFall-Studio-asset-packaging/1.0'}})
+  for(let attempt=0;attempt<(a.kind==='sf2'?5:3);attempt++){
+   const url=a.kind==='sf2'&&attempt>=3?'https://notefall.aieconlab.org/studio-assets/GeneralUser-GS.sf2':a.url
+   try{const response=await fetch(url,{signal:AbortSignal.timeout(30000),headers:{'User-Agent':'NoteFall-Studio-asset-packaging/1.0'}})
     if(!response.ok)throw Error('HTTP '+response.status)
     const length=Number(response.headers.get('content-length')??0);if(length>64*1024*1024)throw Error('Asset too large')
-    data=Buffer.from(await response.arrayBuffer());if(data.length>64*1024*1024)throw Error('Asset too large');validate(data,a.kind)
+    data=Buffer.from(await response.arrayBuffer());if(data.length>64*1024*1024)throw Error('Asset too large');validate(data,a.kind);checkBank(data,a.kind)
     await writeFile(target+'.tmp',data);await rename(target+'.tmp',target);error=null;break
-   }catch(e){error=e}
+   }catch(e){error=e;await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)))}
   }
   if(error)throw Error(a.name+': '+error.message)
  }
