@@ -11,6 +11,8 @@ import { useStore, useSettingsSlice } from '../store'
 import { getResolvedSettings, updateResolvedSettings } from './automatedSettings'
 import { setHex } from './setHex'
 import { mark } from './perfFlags'
+import { ScoreCamera, ScoreView } from './ScoreView'
+import { SpaceCamera, SpaceView } from './SpaceView'
 
 const SCENE_ROOT_KEYS = [
   'backgroundColor',
@@ -75,7 +77,10 @@ export function Scene() {
   // The MSAA option is applied to the mounted composer without re-rendering (rebuilding the composer left the scene undrawn): `bloomSource.tsx`.
   const dprCap = useSyncExternalStore(subscribePreviewQuality, getEffectiveRatio)
   // The keyboard look (scene/keyboardLook.ts): a switch makes a NEW canvas, so the other look's context, materials, passes and targets are gone, not hidden
-  const photoreal = useRealLook()
+  const realLook = useRealLook()
+  const mode = useStore((s) => s.settings.visualizationMode)
+  const pianoMode = mode === 'piano' || !mode
+  const photoreal = pianoMode && realLook
   // the photoreal code (a chunk of its own, loaded before the look turns on; dev builds always have it): null while the standard look has never been asked to leave
   const P = photorealLoaded()
   // The new canvas starts with no key held: a switch while paused re-seeks to the same time, which makes the engine announce the notes sounding there again (lit keys, flashes)
@@ -96,7 +101,7 @@ export function Scene() {
   const [initialMsaa] = useState(() => getPreviewQuality().msaa)
   return (
     <Canvas
-      key={photoreal ? 'photoreal' : 'standard'}
+      key={pianoMode ? (photoreal ? 'photoreal' : 'standard') : mode}
       dpr={[1, REAL && getPreviewQuality().filmed ? 2 : dprCap]}
       // `?real=1` with the filmed layer: every edge that needs multisampling (keys, case, hands) is drawn into the layer's own MSAA target and everything else
       // has analytic edges, so the canvas's own 4 samples (a stored + resolved 3200x1800 buffer a frame) would buy nothing. Fixed at creation.
@@ -122,9 +127,8 @@ export function Scene() {
       <AutomatedSettingsDriver />
       {photoreal && P && <P.filmedLayer.FilmedBegin />}
       <BackgroundSync />
-      <StageBackground />
-      <SceneContents recState={recState} />
-      {s.bloomEnabled && (
+      {pianoMode ? <><StageBackground /><SceneContents recState={recState} /></> : <><R3FStateBridge />{mode === 'sheet' ? <><ScoreCamera /><ScoreView /></> : <><SpaceCamera /><SpaceView /></>}</>}
+      {pianoMode && s.bloomEnabled && (
         <EffectComposer multisampling={initialMsaa}>
           <HandsBlurComposerPass />
           <BloomSourceComposerPass />
@@ -138,7 +142,7 @@ export function Scene() {
           <BloomSync bloomRef={bloomRef} />
         </EffectComposer>
       )}
-      <OutputBlackFloor />
+      {pianoMode && <OutputBlackFloor />}
       <FrameDriver />
       {(photoreal || import.meta.env.DEV) && P && <P.PreviewRatioController />}
       {photoreal && P && <P.PhotoWarmup />}

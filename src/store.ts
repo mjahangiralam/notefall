@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { buildDefaultTrackColors } from './notes/trackPalette'
 import { setHandFallback, setHandSongSource } from './midi/noteHands'
 import { effectiveHand, useAutoHands } from './hands/effectiveHands'
 import type { NoteLabelContent } from './notes/pitchLabels'
@@ -71,7 +72,12 @@ export type HandVideoKey = {
 
 export type VideoAspect = '16:9' | '9:16' | '1:1'
 
+export type VisualizationMode = 'piano' | 'sheet' | 'space3d'
+
 type SettingsBase = {
+  visualizationMode: VisualizationMode
+  multiInstrument: boolean
+  trackPresets: Record<string, string>
   // Layout
   // On-screen keyboard position: 0 = its front edge on the bottom of the
   // view, 1 = its back edge on the top. Applied as a lens shift, so the
@@ -895,6 +901,9 @@ const HIT_LINE_DEFAULTS = {
 }
 
 export const defaultSettings: Settings = {
+  visualizationMode: 'piano',
+  multiInstrument: false,
+  trackPresets: {},
   keyboardScreenY: 0.27,
   cameraFov: 32,
   cameraPos: [0, 0, 12],
@@ -1731,6 +1740,7 @@ export const useStore = create<AppState>((set) => ({
         const next = { ...settings } as Record<string, unknown>
         for (const k of SONG_TIED_KEYS) next[k as string] = defaultSettings[k]
         settings = next as Settings
+        if (song) settings = { ...settings, trackColors: buildDefaultTrackColors(song.tracks, settings.noteColor), trackPresets: {} }
       }
       return {
         song,

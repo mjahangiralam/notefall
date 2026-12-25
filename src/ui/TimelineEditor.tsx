@@ -11,6 +11,9 @@ import { Timeline } from './Timeline'
 import { analyzeSong } from '../musicAnalysis/analyzeSong'
 import { generateSmartSpeed } from '../musicAnalysis/smartSpeed'
 import { generateSmartPins } from '../musicAnalysis/smartPins'
+import { generateSmartDynamics } from '../musicAnalysis/smartDynamics'
+import { buildMoonlitReveriePreset } from '../presets/moonlitReverie'
+import { ExpressionEditor } from './ExpressionEditor'
 
 function applySmartVisualAutomation() {
   const state = useStore.getState()
@@ -142,6 +145,8 @@ export function TimelineEditor() {
           </Button>
         )}
         {song && <Button size="sm" onPress={applySmartVisualAutomation}>Smart speed + pins</Button>}
+        {song && <Button size="sm" onPress={() => { const s = useStore.getState(); if (!s.song) return; const points = generateSmartDynamics(s.song, analyzeSong(s.song)); s.applySongEdit(prev => ({ ...prev, expressions: undefined, controls: [...(prev.controls ?? []).filter(c => c.number !== 11), ...points.map(p => ({number: 11, ...p}))].sort((a,b) => a.time-b.time) })); }}>Smart dynamics</Button>}
+        {song && <Button size="sm" onPress={() => { const s = useStore.getState(); if (!s.song) return; s.beginSettingsEdit(); try { useStore.setState({ editingKeyframeTime: null }); s.updateSettings(buildMoonlitReveriePreset(s.song.duration)); } finally { useStore.getState().endSettingsEdit() } }}>Moonlit Reverie</Button>}
         <ToggleButton
           isSelected={follow}
           onChange={(v) => updateSettings({ followPlayhead: v })}
@@ -158,6 +163,7 @@ export function TimelineEditor() {
         </IconButton>
       </div>
       <Timeline />
+      {song && <ExpressionEditor />}
     </Panel>
   )
 }
