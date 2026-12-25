@@ -1,4 +1,3 @@
-import * as Tone from 'tone'
 import type { EqNode } from './eq'
 import type { ParsedSong } from '../midi/types'
 import { songExpressionAt } from '../midi/expressionMap'
@@ -20,7 +19,7 @@ import {
 import type { LevelTap } from './levelTap'
 import { now } from './clock'
 import { devNoAudio } from '../dev/mode'
-import { startAudioContext } from './startContext'
+import { startAudioContext, realtimeAudioContext, peekRealtimeAudioContext } from './startContext'
 import { dampTc, pedalLift, SILENT_TCS } from './pedalDepth'
 import { PedalNoiseTracker } from './pedalNoise'
 import { softPedalNote, softValueAt } from './softPedal'
@@ -403,7 +402,7 @@ export class AudioEngine {
   /** The realtime context's sample rate (null when there is none). */
   contextSampleRate(): number | null {
     try {
-      return Tone.getContext().rawContext.sampleRate
+      return peekRealtimeAudioContext()?.sampleRate ?? null
     } catch {
       return null
     }
@@ -700,7 +699,7 @@ export class AudioEngine {
     // has started it (startAudioContext); reuse it so the user audio mixes
     // alongside the sampler. Before Tone is started there's nothing
     // playing yet — bail out and let the next `play()` call retry.
-    const ctx = Tone.getContext().rawContext as AudioContext
+    const ctx = realtimeAudioContext()
     if (!ctx) return null
     const gain = ctx.createGain()
     gain.gain.value = this.masterVolume * this.userAudioVolume
@@ -1437,9 +1436,8 @@ export class AudioEngine {
       // BaseAudioContext.
       // Safari can leave it 'interrupted' instead of 'suspended'.
       const realCtx = this.piano.context as AudioContext
-      if (realCtx.state !== 'running' && realCtx.state !== 'closed') {
-        realCtx.resume().catch(() => {})
-      }
+      // A suspended context is resumed by an actual user gesture, not every frame.
+      if (realCtx.state !== 'running') return
     }
     const songTime = this.currentSongTime()
     if (!this.silent) this.prefetchSong(false)

@@ -23,6 +23,7 @@ import type { Hand, HandPose, HandPoses, Vec3 } from './types'
  *  under `hands/`. `VITE_HANDS_MODEL_URL` (a base URL ending in `/`) overrides; `npm run dev` goes through
  *  Vite's `/samples-cdn` proxy (see motion.ts). */
 const MODEL_FILES = { L: 'hand-l.7c232731b9.glb', R: 'hand-r.eefc4945fe.glb' } as const
+export const handsModelsAvailable = import.meta.env.DEV || Boolean(import.meta.env.VITE_HANDS_MODEL_URL) || (typeof location!=='undefined' && location.origin==='https://notefall.app')
 const MODEL_BASE =
   (import.meta.env.VITE_HANDS_MODEL_URL as string | undefined) ??
   (import.meta.env.DEV ? '/samples-cdn/hands/' : 'https://samples.notefall.app/hands/')

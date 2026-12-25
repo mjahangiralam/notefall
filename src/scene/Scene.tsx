@@ -45,6 +45,7 @@ import { LandingFlashes } from '../notes/LandingFlashes'
 import { HitParticles } from '../notes/HitParticles'
 import { HitLine } from '../notes/HitLine'
 import { Hands, HandsBlurComposerPass } from '../hands/Hands'
+import { handsModelsAvailable } from '../hands/meshHand'
 import { KEYBOARD_Y, KEYBOARD_LAYOUT, NOTE_HIT_Y } from '../keyboard/layout'
 import { audioEngine } from '../audio/engine'
 import { pauseSong, playSong, togglePlayback } from '../audio/playback'
@@ -101,11 +102,11 @@ export function Scene() {
   const [initialMsaa] = useState(() => getPreviewQuality().msaa)
   return (
     <Canvas
-      key={pianoMode ? (photoreal ? 'photoreal' : 'standard') : mode}
-      dpr={[1, REAL && getPreviewQuality().filmed ? 2 : dprCap]}
+      key={photoreal ? 'photoreal' : 'standard'}
+      dpr={[1, photoreal && getPreviewQuality().filmed ? 2 : dprCap]}
       // `?real=1` with the filmed layer: every edge that needs multisampling (keys, case, hands) is drawn into the layer's own MSAA target and everything else
       // has analytic edges, so the canvas's own 4 samples (a stored + resolved 3200x1800 buffer a frame) would buy nothing. Fixed at creation.
-      gl={{ antialias: !(REAL && getPreviewQuality().filmed) && !(import.meta.env.DEV && new URLSearchParams(location.search).get('noaa') === '1'), toneMapping: RENDERER_TONE_MAPPING }}
+      gl={{ antialias: !(photoreal && getPreviewQuality().filmed) && !(import.meta.env.DEV && new URLSearchParams(location.search).get('noaa') === '1'), toneMapping: RENDERER_TONE_MAPPING }}
       camera={{ position: s.cameraPos, fov: s.cameraFov, near: 0.1, far: 100 }}
       frameloop="demand"
       onCreated={(state) => {
@@ -254,7 +255,7 @@ function SceneContents({ recState }: { recState: 'idle' | 'recording' }) {
       <HitParticles />
       <HitLine />
       {s.floorReflectionEnabled && !REAL && <FloorReflection />}
-      {s.handsEnabled && !handVideo && <Hands />}
+      {s.handsEnabled && handsModelsAvailable && !handVideo && <Hands />}
       {/* The contact maps and the skin prepass read this frame's hand poses, so their useFrames must run AFTER Hands'. R3F runs
           same-priority subscribers in the order they subscribed, and Hands mounts whenever hands are switched on (a project
           opening, the toggle), long after the first frame. A ContactPasses that stayed mounted would then run BEFORE it and draw
@@ -262,9 +263,9 @@ function SceneContents({ recState }: { recState: 'idle' | 'recording' }) {
           remounts it together with Hands (same commit, tree order), whatever the order of the toggles. The keys of the siblings must
           differ: with one shared key React keeps only one of them in its key map and the other is never unmounted (every re-render
           then left one more ContactPasses subscribed, each running all its passes every frame). */}
-      {CONTACT_ON && P && <P.ContactPasses key={s.handsEnabled && !handVideo ? 'contact-with-hands' : 'contact-no-hands'} />}
-      {s.handsEnabled && !handVideo && REAL && CONTACT_ON && P && <P.SkinSss />}
-      {REAL && P && <P.filmedLayer.FilmedLayer key={s.handsEnabled && !handVideo ? 'film-with-hands' : 'film-no-hands'} />}
+      {CONTACT_ON && P && <P.ContactPasses key={s.handsEnabled && handsModelsAvailable && !handVideo ? 'contact-with-hands' : 'contact-no-hands'} />}
+      {s.handsEnabled && handsModelsAvailable && !handVideo && REAL && CONTACT_ON && P && <P.SkinSss />}
+      {REAL && P && <P.filmedLayer.FilmedLayer key={s.handsEnabled && handsModelsAvailable && !handVideo ? 'film-with-hands' : 'film-no-hands'} />}
       {import.meta.env.DEV && REAL && P && <P.LightSourceOverlay />}
     </>
   )

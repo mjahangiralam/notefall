@@ -175,15 +175,12 @@ export function holdRelease(stop: (time?: number) => void, time: number): HeldVo
   }
   const damping = new Set<AudioParam>()
   if (c.shaped.size > 0 && c.params.size > 0) {
-    for (const s of c.sources) {
-      const out = s instanceof AudioBufferSourceNode ? sourceOutput.get(s) : undefined
-      if (!out) continue
-      const damper = s.context.createGain()
-      s.disconnect(out)
-      s.connect(damper)
-      damper.connect(out)
-      s.addEventListener('ended', () => damper.disconnect())
-      damping.add(damper.gain)
+    for (const p of c.params) {
+      // Retain the original graph; smplr owns its edges and ended cleanup.
+      // Hold the current envelope level before starting the pedal decay.
+      if (typeof p.cancelAndHoldAtTime==='function') p.cancelAndHoldAtTime(time)
+      else { const level=p.value; p.cancelScheduledValues(time); p.setValueAtTime(level,time) }
+      damping.add(p)
     }
     c.params.clear()
   }

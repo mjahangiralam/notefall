@@ -17,7 +17,7 @@ import { createSampleStorage } from './sampleCache'
 import { BUILTIN_PIANO_SOURCE, type PianoSource } from './pianoSource'
 import { soundfontToPreset } from './soundfont/toPreset'
 import type { SoundfontFile } from './soundfont/types'
-import * as Tone from 'tone'
+import { realtimeAudioContext } from './startContext'
 import { createEqChain, type EqNode } from './eq'
 import { clampPianoGainDb, dbToGain } from './pianoGain'
 import { openLevelTap, type LevelTap } from './levelTap'
@@ -236,7 +236,7 @@ function storeSampleLoad(storage: ReturnType<typeof createSampleStorage>, store:
 }
 
 export async function createPiano(
-  context: BaseAudioContext = Tone.getContext().rawContext as AudioContext,
+  context: BaseAudioContext = realtimeAudioContext(),
   onProgress?: (p: LoadProgress) => void,
   options?: CreatePianoOptions,
 ): Promise<PianoInstrument> {
