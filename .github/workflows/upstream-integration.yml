@@ -1,0 +1,48 @@
+name: Verify upstream integration
+
+on:
+  push:
+    branches: [integration/upstream-sync]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  merge-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Audit pinned upstream merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/upstream-snapshot/2026-12-25:refs/remotes/origin/upstream-snapshot/2026-12-25
+          upstream=7e1d8521c251940defbb7217ca647fa712aabfcd
+          test "$(git rev-parse origin/upstream-snapshot/2026-12-25)" = "$upstream"
+          git config user.name "Merge audit"
+          git config user.email "merge-audit@example.invalid"
+          if ! git merge --no-commit --no-ff "$upstream"; then
+            echo "::error::Upstream merge requires manual conflict resolution."
+            git diff --name-status --diff-filter=U
+            {
+              echo '### Unresolved upstream merge paths'
+              echo '~~~'
+              git diff --name-status --diff-filter=U
+              echo '~~~'
+            } >> "$GITHUB_STEP_SUMMARY"
+            git merge --abort
+            exit 1
+          fi
+          git diff --cached --stat
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
