@@ -1,4 +1,5 @@
 import type { ParsedSong } from '../../midi/types'
+import { songExpressionAt } from '../../midi/expressionMap'
 import { midiToTimeline, timelineToMidi } from '../../midi/speedMap'
 import type { Settings } from '../../store'
 import { evaluateVelocityCurve } from '../../audio/velocityCurve'
@@ -134,6 +135,7 @@ export function scheduleSongNotes(
   settings: Settings,
   timeline: ExportTimeline,
   defer: Defer,
+  trackPiano?: (track: number) => OfflinePiano,
 ): void {
   const { speedMap, midiOffset, midiTrimStart, midiTrimEnd, totalDuration } = timeline
 
@@ -171,7 +173,7 @@ export function scheduleSongNotes(
     const playedMidi = n.midi + settings.transpose
     if (playedMidi < 0 || playedMidi > 127) continue
 
-    const shaped = evaluateVelocityCurve(settings.velocityCurve, n.velocity)
+    const shaped = evaluateVelocityCurve(settings.velocityCurve, n.velocity) * songExpressionAt(song, n.time)
     // n.time is MIDI-time; map through the speed curve and shift by
     // `midiOffset` to land on the export timeline. Without
     // automation `midiToTimeline` is the identity, so this collapses
@@ -179,13 +181,14 @@ export function scheduleSongNotes(
     const onTime = RENDER_LEAD + midiOffset + midiToTimeline(speedMap, n.time) + LOOKAHEAD
     // Soft pedal (CC67) at the note-on, like the engine.
     const soft = softPedalNote(softValueAt(song.controls, n.time), settings.softPedalStrength, shaped)
-    const names = piano.namesFor(playedMidi, shaped * soft.velocityScale)
+    const voicePiano = trackPiano?.(n.track) ?? piano
+    const names = voicePiano.namesFor(playedMidi, shaped * soft.velocityScale)
     defer(onTime, () => {
       // Clamp the natural note-off to the trim end (MIDI-time). Under a
       // lifted pedal the voice is kept and faded at the depth's rate, re-targeted
       // at every later pedal event, like the engine's `updatePedalHeld`.
       const naturalOff = Math.min(n.time + n.duration, midiTrimEnd)
-      const stopFn = piano.start(playedMidi, shaped * soft.velocityScale, onTime, `s${n.id}`, soft.cutoffHz)
+      const stopFn = voicePiano.start(playedMidi, shaped * soft.velocityScale, onTime, `s${n.id}`, soft.cutoffHz)
       const start = settings.pedalEnabled ? liftAt(song.pedals, naturalOff) : { lift: 0, next: 0 }
       if (start.lift <= 0 || naturalOff >= pedalEnd) {
         stopFn(tl(naturalOff))

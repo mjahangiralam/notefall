@@ -1,4 +1,5 @@
 import type { PianoSource } from '../audio/pianoSource'
+import { planTrackPresets, checkRackBudget } from '../audio/trackSoundfonts'
 import type { ParsedSong } from '../midi/types'
 import type { Settings } from '../store'
 import { raceWithAbort } from './async'
@@ -63,8 +64,20 @@ export async function renderSongAudio(
   // collapses to "userAudio mix + silence" — orders of magnitude
   // faster, and audibly identical to the muted render.
   let piano: OfflinePiano | null = null
+  const trackPianos = new Map<string, OfflinePiano>()
+  const trackKeys = pianoSource ? planTrackPresets(song,pianoSource,settings.multiInstrument,settings.trackPresets) : new Map<number,string>()
+  const disposePianos = () => { piano?.dispose(); for (const p of trackPianos.values()) p.dispose() }
   if (samplerGain > 0) {
-    piano = await loadOfflinePiano(ctx, settings, samplerGain, onProgress, signal, pianoSource)
+    try {
+      if (pianoSource?.kind === 'sf2') checkRackBudget(pianoSource,trackKeys.values())
+      piano = await loadOfflinePiano(ctx, settings, samplerGain, onProgress, signal, pianoSource)
+      if (pianoSource?.kind === 'sf2') for (const key of new Set(trackKeys.values())) {
+        if (key === pianoSource.presetKey) continue
+        const p = await loadOfflinePiano(ctx,settings,samplerGain,undefined,signal,{...pianoSource,presetKey:key})
+        p.setPedalNoise(0)
+        trackPianos.set(key,p)
+      }
+    } catch (err) { disposePianos(); throw err }
   } else {
     // Emit a synthetic "loaded" pulse so progress UI doesn't sit on
     // 0/1 — the modal's audio-fraction calculation expects to see
@@ -76,7 +89,7 @@ export async function renderSongAudio(
   let rethrow = () => {}
   if (piano) {
     const events: DeferredEvent[] = []
-    scheduleSongNotes(piano, song, settings, timeline, (at, run, names) => events.push({ at, run, names }))
+    scheduleSongNotes(piano, song, settings, timeline, (at, run, names) => events.push({ at, run, names }), track => trackPianos.get(trackKeys.get(track) ?? '') ?? piano!)
     const store = piano.store
     // Each slice's samples are decoded while the one before it renders, and kept until its voices exist.
     rethrow = await runChunked(ctx, events, length / sampleRate + RENDER_LEAD, signal, (names) => {
@@ -86,7 +99,7 @@ export async function renderSongAudio(
   }
 
   if (signal?.aborted) {
-    piano?.dispose()
+    disposePianos()
     throw new AudioRenderAborted()
   }
 
@@ -121,7 +134,7 @@ export async function renderSongAudio(
     // seconds after Cancel, leaving the page unresponsive even
     // through a reload (the browser's reload waits for the running
     // task to yield).
-    piano?.dispose()
+    disposePianos()
     throw e
   } finally {
     window.clearInterval(pollHandle)
@@ -132,7 +145,7 @@ export async function renderSongAudio(
   // Belt-and-suspenders: if abort fired in the narrow window between
   // raceWithAbort resolving and now, still dispose + bail.
   if (signal?.aborted) {
-    piano?.dispose()
+    disposePianos()
     throw new AudioRenderAborted()
   }
 
@@ -143,7 +156,7 @@ export async function renderSongAudio(
   // Free the smplr-internal AudioNodes once rendering is complete. The
   // OfflineAudioContext itself is single-use and will be GC'd once we
   // return.
-  piano?.dispose()
+  disposePianos()
 
   // Drop the lead.
   const out = new AudioBuffer({ numberOfChannels: buffer.numberOfChannels, length, sampleRate })

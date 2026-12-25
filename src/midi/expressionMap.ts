@@ -78,3 +78,14 @@ export function expressionVisualScale(
   if (!hasAutomation) return 1
   return 0.82 + 0.18 * clamp01(expression)
 }
+
+/** Read both legacy points and upstream CC11 events; cache by immutable song identity. */
+const expressionCache = new WeakMap<object, ExpressionPoint[]>()
+export function songExpressionAt(song: import('./types').ParsedSong, time: number): number {
+  let points = expressionCache.get(song)
+  if (!points) {
+    points = normalizeExpressionPoints(song.expressions ?? (song.controls ?? []).filter(c => c.number === 11))
+    expressionCache.set(song, points)
+  }
+  return expressionAt(points, time)
+}

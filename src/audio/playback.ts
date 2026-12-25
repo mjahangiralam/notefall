@@ -1,6 +1,7 @@
 import { useStore } from '../store'
 import { audioEngine } from './engine'
 import { startAudioContext } from './startContext'
+import { showAlert } from '../ui/confirm'
 
 /**
  * Shared play/pause/toggle helpers used by the bottom transport bar and the
@@ -35,6 +36,13 @@ export async function playSong(): Promise<void> {
       setLoadStatus({ state: 'loading', loaded: p.loaded, total: p.total }),
     )
     setLoadStatus({ state: 'ready' })
+  }
+  const { settings } = useStore.getState()
+  if (song) {
+    if (settings.multiInstrument) setLoadStatus({ state: 'loading', loaded: 0, total: 1 })
+    try { await audioEngine.prepareSongInstruments(settings.multiInstrument,settings.trackPresets) }
+    catch (err) { setLoadStatus({state:'ready'}); await showAlert({title:'Could not load track instruments',message:String(err),tone:'error'}); return }
+    setLoadStatus({state:'ready'})
   }
   await audioEngine.play()
   setTransport('playing')

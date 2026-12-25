@@ -1,6 +1,8 @@
 import * as Tone from 'tone'
 import type { EqNode } from './eq'
 import type { ParsedSong } from '../midi/types'
+import { songExpressionAt } from '../midi/expressionMap'
+import { planTrackPresets, checkRackBudget, type TrackPresetOverrides } from './trackSoundfonts'
 import {
   buildSpeedMap,
   EMPTY_SPEED_MAP,
@@ -137,6 +139,55 @@ export type LiveInputListener = (
  */
 export class AudioEngine {
   private piano: PianoInstrument | null = null
+  private trackPianos = new Map<string, PianoInstrument>()
+  private trackKeys = new Map<number, string>()
+  private rackSignature = ''
+  private rackGeneration = 0
+
+  private clearTrackPianos(): void {
+    this.rackGeneration++
+    for (const p of this.trackPianos.values()) p.dispose()
+    this.trackPianos.clear()
+    this.trackKeys.clear()
+    this.rackSignature = ''
+  }
+
+  private pianoForTrack(track: number): PianoInstrument | null {
+    const key = this.trackKeys.get(track)
+    return (key ? this.trackPianos.get(key) : undefined) ?? this.piano
+  }
+
+  async prepareSongInstruments(enabled: boolean, overrides: TrackPresetOverrides): Promise<void> {
+    const source = this.builtSource
+    const song = this.song
+    if (!song || !source || source.kind !== 'sf2' || !enabled || !this.piano) { this.clearTrackPianos(); return }
+    const keys = planTrackPresets(song, source, enabled, overrides)
+    const signature = JSON.stringify([...keys])
+    if (signature === this.rackSignature) return
+    this.clearTrackPianos()
+    const generation = this.rackGeneration
+    const loaded = new Map<string,PianoInstrument>()
+    try {
+      checkRackBudget(source, keys.values())
+      for (const key of new Set(keys.values())) {
+        if (key === source.presetKey) continue
+        const p = await createPiano(undefined, undefined, {source: {...source,presetKey:key}})
+        loaded.set(key,p)
+        if (generation !== this.rackGeneration) throw new Error('Instrument selection changed during loading')
+        p.setVolume(this.effectiveSamplerVolume())
+        p.setGain(this.pianoGainDb)
+        if (this.reverb) p.setReverb(this.reverb)
+        p.setReleaseTime(this.releaseTime)
+        p.setDetune(this.detuneCents)
+        p.setVelocityCompensation(this.velocityCompensation)
+        p.setEq(this.eqNodes)
+        p.setPedalNoise(0)
+      }
+      this.trackPianos = loaded
+      this.trackKeys = keys
+      this.rackSignature = signature
+    } catch (err) { for (const p of loaded.values()) p.dispose(); throw err }
+  }
   private song: ParsedSong | null = null
 
   private playing = false
@@ -313,6 +364,7 @@ export class AudioEngine {
     source: PianoSource,
     onProgress?: (p: LoadProgress) => void,
   ): Promise<void> {
+    this.clearTrackPianos()
     this.requestedSource = source
     const generation = ++this.sourceGeneration
     if (this.initPromise) await this.initPromise.catch(() => {})
@@ -409,6 +461,7 @@ export class AudioEngine {
   setPianoGain(db: number): void {
     this.pianoGainDb = db
     this.piano?.setGain(db)
+    for (const p of this.trackPianos.values()) p.setGain(db)
   }
 
   /** A reader of the piano's output level, or null while there is no piano (not loaded, dev no-audio). */
@@ -433,6 +486,7 @@ export class AudioEngine {
    */
   private applyVolumes(): void {
     this.piano?.setVolume(this.effectiveSamplerVolume())
+    for (const p of this.trackPianos.values()) p.setVolume(this.effectiveSamplerVolume())
     if (this.userAudioGain) {
       const ctx = this.userAudioGain.context
       const target = this.masterVolume * this.userAudioVolume
@@ -444,22 +498,26 @@ export class AudioEngine {
   setReverb(config: ReverbConfig): void {
     this.reverb = config
     this.piano?.setReverb(config)
+    for (const p of this.trackPianos.values()) p.setReverb(config)
   }
 
   setReleaseTime(seconds: number): void {
     this.releaseTime = seconds
     this.piano?.setReleaseTime(seconds)
+    for (const p of this.trackPianos.values()) p.setReleaseTime(seconds)
   }
 
   setDetune(cents: number): void {
     this.detuneCents = cents
     this.piano?.setDetune(cents)
+    for (const p of this.trackPianos.values()) p.setDetune(cents)
   }
 
   /** The master EQ's nodes (an empty list = bypass). */
   setEq(nodes: readonly EqNode[]): void {
     this.eqNodes = nodes
     this.piano?.setEq(nodes)
+    for (const p of this.trackPianos.values()) p.setEq(nodes)
   }
 
   setVelocityCurve(curve: VelocityCurve): void {
@@ -470,6 +528,7 @@ export class AudioEngine {
   setVelocityCompensation(c: number): void {
     this.velocityCompensation = Math.max(0, Math.min(1, c))
     this.piano?.setVelocityCompensation(this.velocityCompensation)
+    for (const p of this.trackPianos.values()) p.setVelocityCompensation(this.velocityCompensation)
   }
   setTranspose(semitones: number): void {
     this.transpose = Math.round(semitones)
@@ -760,6 +819,7 @@ export class AudioEngine {
 
   loadSong(song: ParsedSong): void {
     this.releaseAll()
+    this.clearTrackPianos()
     this.stopUserAudioSource()
     this.song = song
     this.noteIdx = 0
@@ -821,6 +881,7 @@ export class AudioEngine {
     this.piano?.store.setWanted('song', null)
     this.releaseAll()
     this.stopUserAudioSource()
+    this.clearTrackPianos()
     this.song = null
     this.noteIdx = 0
     this.pedalIdx = 0
@@ -977,9 +1038,10 @@ export class AudioEngine {
         if (this.active.has(n.id)) continue
         const playedMidi = n.midi + this.transpose
         if (playedMidi < 0 || playedMidi > 127) continue
-        const shaped = this.shapeVelocity(n.velocity)
+        const shaped = this.shapeVelocity(n.velocity) * songExpressionAt(this.song, n.time)
         const soft = softPedalNote(softValueAt(this.song.controls, n.time), this.softPedalStrength, shaped)
-        const stopFn = this.piano ? this.piano.start(playedMidi, shaped * soft.velocityScale, audioBase, `s${n.id}`, soft.cutoffHz, 'other') : noopStop
+        const voicePiano = this.pianoForTrack(n.track)
+        const stopFn = voicePiano ? voicePiano.start(playedMidi, shaped * soft.velocityScale, audioBase, `s${n.id}`, soft.cutoffHz, 'other') : noopStop
         const endTime = Math.min(n.time + n.duration, seekTrimEnd)
         this.active.set(n.id, { id: n.id, midi: playedMidi, endTime, stop: stopFn })
         this.emit({ type: 'on', midi: playedMidi, velocity: shaped, songTime: clamped, track: n.track, id: n.id })
@@ -1282,6 +1344,7 @@ export class AudioEngine {
 
   private releaseAll(): void {
     this.piano?.stopAll()
+    for (const p of this.trackPianos.values()) p.stopAll()
     const t = this.currentSongTime()
     for (const a of this.active.values()) {
       this.emit({ type: 'off', midi: a.midi, songTime: t })
@@ -1305,6 +1368,7 @@ export class AudioEngine {
 
   private releaseAllSounding(): void {
     this.piano?.stopAll()
+    for (const p of this.trackPianos.values()) p.stopAll()
     this.flushPedalHeld()
   }
 
@@ -1425,12 +1489,13 @@ export class AudioEngine {
       const offset = Math.max(0, (noteTimelineRel - currentTimelineRel) / this.rate)
       // Unique stopId per note prevents cross-talk when the same pitch repeats
       // close enough that voices overlap in smplr's voice manager.
-      const shaped = this.shapeVelocity(n.velocity)
+      const shaped = this.shapeVelocity(n.velocity) * songExpressionAt(this.song, n.time)
       const soft = softPedalNote(softValueAt(this.song.controls, n.time), this.softPedalStrength, shaped)
+      const voicePiano = this.pianoForTrack(n.track)
       const stopFn =
-        this.silent || !this.piano
+        this.silent || !voicePiano
           ? noopStop
-          : this.piano.start(playedMidi, shaped * soft.velocityScale, audioBase + offset, `s${n.id}`, soft.cutoffHz, 'song')
+          : voicePiano.start(playedMidi, shaped * soft.velocityScale, audioBase + offset, `s${n.id}`, soft.cutoffHz, 'song')
       // Clamp note-off to the trim end so a note that originally
       // extended past the tail trim gets cut at the trim boundary
       // instead of sustaining indefinitely.
@@ -1597,7 +1662,7 @@ export class AudioEngine {
       if (n.time < trimStart || n.time >= trimEnd) continue
       const played = n.midi + this.transpose
       if (played < 0 || played > 127) continue
-      const shaped = this.shapeVelocity(n.velocity)
+      const shaped = this.shapeVelocity(n.velocity) * songExpressionAt(song, n.time)
       const soft = softPedalNote(softValueAt(song.controls, n.time), this.softPedalStrength, shaped)
       for (const name of piano.namesFor(played, shaped * soft.velocityScale)) {
         if (wanted.has(name)) continue
