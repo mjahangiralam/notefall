@@ -82,9 +82,12 @@ export async function renderSongAudio(
         const start=timeline.midiTrimStart
         const first=Math.max(0,RENDER_LEAD+timeline.midiOffset+midiToTimeline(timeline.speedMap,start))
         const points=[{time:0,value:songExpressionAt(song,start)},{time:first,value:songExpressionAt(song,start)},...curves.filter(p=>p.time>start).map(p=>({time:Math.max(first,RENDER_LEAD+timeline.midiOffset+midiToTimeline(timeline.speedMap,p.time)),value:p.value}))]
+        const sharedBuffers=new Map<string,ReadonlyMap<string,AudioBuffer>>()
+        if(piano.soundfont)sharedBuffers.set(pianoSource.presetKey,piano.soundfont.buffers)
         for(const track of tracks){
           const key=trackKeys.get(track)??pianoSource.presetKey
-          const p=await loadOfflinePiano(ctx,settings,samplerGain*trackGain(settings.trackMixer,track),undefined,signal,{...pianoSource,presetKey:key})
+          const p=await loadOfflinePiano(ctx,settings,samplerGain*trackGain(settings.trackMixer,track),undefined,signal,{...pianoSource,presetKey:key},sharedBuffers.get(key))
+          if(p.soundfont)sharedBuffers.set(key,p.soundfont.buffers)
           const m=trackMix(settings.trackMixer,track)
           p.setTrackMix(m.pan,m.bass,m.treble);p.setPedalNoise(0);p.scheduleExpression(points)
           trackPianos.set(track,p)

@@ -23,11 +23,11 @@ export async function renderStemZip(song:ParsedSong,settings:Settings,source:Pia
   const name=song.tracks[track]?.name??('Track '+(track+1));progress('Rendering '+name)
   const mix={...settings.trackMixer,[String(track)]:{...settings.trackMixer?.[String(track)],mute:false,solo:false,gain:trackGain(settings.trackMixer,track)}}
   const isolated={...song,notes:song.notes.filter(n=>n.track===track)}
-  const buffer=await renderSongAudio(isolated,{...settings,trackMixer:Object.fromEntries(Object.entries(mix).map(([k,m])=>[k,{...m,solo:false}]))},48000,undefined,signal,null,source)
+  const buffer=await renderSongAudio(isolated,{...settings,trackMixer:Object.fromEntries(Object.entries(mix).map(([k,m])=>[k,{...m,solo:false}]))},48000,undefined,signal,userAudio?{...userAudio,volume:0}:null,source)
   files[String(track+1).padStart(2,'0')+'-'+name.replace(/[^a-z0-9_-]+/gi,'-').slice(0,70)+'.wav']=wavBytes(buffer)
  }
  if(userAudio){progress('Rendering accompaniment');const empty={...song,notes:[]};files['accompaniment.wav']=wavBytes(await renderSongAudio(empty,{...settings,midiEnabled:false},48000,undefined,signal,userAudio,source))}
- files['README.txt']=strToU8('NoteFall MIDI track stems, stereo 48 kHz PCM. Track mix and expression are baked in. MIDI stems preserve the MIDI timeline; accompaniment may extend beyond it.')
+ files['README.txt']=strToU8('NoteFall MIDI track stems, stereo 48 kHz PCM. Track mix and expression are baked in. All stems share the same timeline and tail, including accompaniment duration.')
  if(signal.aborted)throw Error('Cancelled')
  return new Uint8Array(zipSync(files,{level:0}))
 }

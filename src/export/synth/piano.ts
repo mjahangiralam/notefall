@@ -20,6 +20,7 @@ export async function loadOfflinePiano(
   onProgress?: (p: AudioRenderProgress) => void,
   signal?: AbortSignal,
   source?: PianoSource,
+  reusableBuffers?: ReadonlyMap<string,AudioBuffer>,
 ): Promise<OfflinePiano> {
   onProgress?.({ phase: 'loading', loaded: 0, total: 1 })
   const live = audioEngine.soundfontBuffers()
@@ -39,10 +40,7 @@ export async function loadOfflinePiano(
         budgetBytes: import.meta.env.DEV ? (globalThis as { __nfExportBudget?: number }).__nfExportBudget : undefined,
         source,
         // The same file and preset already decoded for the realtime piano: share its buffers.
-        soundfontBuffers:
-          source?.kind === 'sf2' && live?.file === source.file && live.presetKey === source.presetKey
-            ? live.buffers
-            : undefined,
+        soundfontBuffers: reusableBuffers ?? (source?.kind === 'sf2' && live?.file === source.file && live.presetKey === source.presetKey ? live.buffers : undefined),
       },
     ),
     signal,

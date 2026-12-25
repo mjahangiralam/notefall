@@ -154,7 +154,7 @@ function checkerTexture(): THREE.CanvasTexture {
   return texture
 }
 
-function StageLighting(){const key=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.SpotLight>(null);useFrame(()=>{const s=getResolvedSettings(),song=useStore.getState().song,t=audioEngine.currentMidiTime(),v=song?songExpressionAt(song,t):1;const amount=s.studioDirector?Math.max(.5,Math.min(2, s.noteLightIntensity))*(.65+.35*v):1;if(key.current)key.current.intensity=2.3*amount;if(fill.current){fill.current.intensity=3.5*amount;if(s.studioDirector)fill.current.color.set(s.backgroundColor).lerp(new THREE.Color('#7dd3fc'),.7)}});return <><directionalLight ref={key} castShadow shadow-mapSize={[1024,1024]} position={[-5,9,6]} intensity={2.3} color="#dbeafe"/><spotLight ref={fill} position={[2,9,-4]} intensity={3.5} angle={.55} penumbra={.7} color="#7dd3fc"/></>}
+function StageLighting(){const key=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.SpotLight>(null);useFrame(()=>{const s=getResolvedSettings(),song=useStore.getState().song,t=audioEngine.currentMidiTime(),v=song?songExpressionAt(song,t):1;const amount=s.studioDirector?Math.max(.5,Math.min(2, s.noteLightIntensity))*(.65+.35*v):1;if(key.current)key.current.intensity=2.3*amount;if(fill.current){fill.current.intensity=3.5*amount;fill.current.color.set('#7dd3fc');if(s.studioDirector)fill.current.color.lerp(new THREE.Color(s.backgroundColor),.3)}});return <><directionalLight ref={key} castShadow shadow-mapSize={[1024,1024]} position={[-5,9,6]} intensity={2.3} color="#dbeafe"/><spotLight ref={fill} position={[2,9,-4]} intensity={3.5} angle={.55} penumbra={.7} color="#7dd3fc"/></>}
 export function SpaceView() {
   const song = useStore((s) => s.song)
   const checker = useMemo(checkerTexture, [])
