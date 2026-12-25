@@ -1,8 +1,17 @@
-import { useEffect, useMemo } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import {useFrame} from '@react-three/fiber'
+import {audioEngine} from '../audio/engine'
+import type {NoteEvent} from '../midi/types'
 import * as THREE from 'three'
 import type { InstrumentModel } from './instrumentAppearance'
 
 type Vec = [number, number, number]
+const NotesContext=createContext<readonly NoteEvent[]>([])
+function MovingPart({at,kind,index=0,children}:{at:Vec;kind:'key'|'bow'|'stick'|'valve';index?:number;children:React.ReactNode}){
+ const notes=useContext(NotesContext),ref=useRef<THREE.Group>(null)
+ useFrame(()=>{const g=ref.current;if(!g)return;const t=audioEngine.currentMidiTime();let lo=0,hi=notes.length;while(lo<hi){const m=(lo+hi)>>>1;if(notes[m].time<=t)lo=m+1;else hi=m}let pulse=0;for(let i=lo-1;i>=Math.max(0,lo-100);i--){const n=notes[i];if(n.time<t-8)break;if(kind==='key'&&n.midi%22!==index)continue;if(kind==='valve'&&n.midi%3!==index)continue;if(kind==='stick'&&n.midi%2!==index)continue;const d=t-n.time;if(d<=n.duration)pulse=Math.max(pulse,kind==='stick'?Math.max(0,1-d/.15)*n.velocity:n.velocity)}g.position.set(...at);g.rotation.set(0,0,0);if(kind==='key'||kind==='valve')g.position.y-=pulse*.035;else if(kind==='bow')g.position.x+=Math.sin(t*7)*pulse*.24;else g.rotation.z=pulse*(index===0?.8:-.8)})
+ return <group ref={ref} position={at}>{children}</group>
+}
 
 function Box({ at = [0, 0, 0], size, color, metal = 0, roughness = 0.38, rotation }: {
   at?: Vec; size: Vec; color: string; metal?: number; roughness?: number; rotation?: Vec
@@ -71,8 +80,8 @@ function DrumKit({ tint }: { tint: string }) {
       <Disc at={[x, 1.45, -0.36]} radius={0.43} color="#d7ad4a" />
       <Ring at={[x, 1.47, -0.36]} radius={0.31} color="#f9dc83" rotation={[Math.PI / 2, 0, 0]} tube={0.009} />
     </group>)}
-    <Rod at={[-0.63, 1.21, 0.6]} radius={0.015} length={0.88} rotation={[0, 0, 0.47]} color="#a77b4b" metal={0} />
-    <Rod at={[0.64, 1.18, 0.6]} radius={0.015} length={0.88} rotation={[0, 0, -0.47]} color="#a77b4b" metal={0} />
+    <MovingPart kind="stick" index={0} at={[-.63,1.21,.6]}><Rod at={[0,0,0]} radius={.015} length={.88} rotation={[0,0,.47]} color="#a77b4b" metal={0}/></MovingPart>
+    <MovingPart kind="stick" index={1} at={[.64,1.18,.6]}><Rod at={[0,0,0]} radius={.015} length={.88} rotation={[0,0,-.47]} color="#a77b4b" metal={0}/></MovingPart>
     <Box at={[0, -0.07, 1.05]} size={[0.27, 0.05, 0.35]} color="#aab5c5" metal={0.7} />
   </group>
 }
@@ -133,7 +142,7 @@ function GrandPiano({ tint, electric = false }: { tint: string; electric?: boole
       <Disc at={[x, -0.14, 0.49]} radius={0.1} color="#bdaa6f" />
     </group>)}
     <Rod at={[0, 0.22, -0.67]} radius={0.073} length={0.76} color="#25272a" metal={0.21} />
-    {Array.from({ length: 22 }, (_, key) => <Box key={key} at={[-0.94 + key * 0.088, 1.009, 0.75]} size={[0.083, 0.023, 0.35]} color="#f6f4ea" roughness={0.32} />)}
+    {Array.from({ length: 22 }, (_, key) => <MovingPart key={key} kind="key" index={key} at={[-0.94 + key * 0.088, 1.009, 0.75]}><Box size={[0.083, 0.023, 0.35]} color="#f6f4ea" roughness={0.32}/></MovingPart>)}
     {Array.from({ length: 15 }, (_, key) => <Box key={key} at={[-0.89 + key * 0.127, 1.031, 0.62]} size={[0.048, 0.047, 0.22]} color="#111827" />)}
     <Box at={[0, 0.29, 1.17]} size={[1.05, 0.13, 0.36]} color="#18191e" />
     <Rod at={[0, -0.11, 1.17]} radius={0.052} length={0.65} color="#25272a" />
@@ -167,7 +176,7 @@ function Violin({ tint, cello = false }: { tint: string; cello?: boolean }) {
     {Array.from({ length: 4 }, (_, i) => <Rod key={i} at={[-0.055 + i * 0.037, 1.13, 0.18]} radius={0.0026} length={1.57} color="#e5ded1" />)}
     <Box at={[0, 0.70, 0.18]} size={[0.24, 0.07, 0.07]} color="#e0b877" />
     <Box at={[0, 0.29, 0.18]} size={[0.16, 0.19, 0.08]} color="#1e1a15" />
-    <Rod at={[-0.66, 1.02, 0.35]} radius={0.012} length={2.02} color="#e9d5a7" metal={0} rotation={[0, 0, -0.30]} />
+    <MovingPart kind="bow" at={[-0.66,1.02,.35]}><Rod at={[0,0,0]} radius={0.012} length={2.02} color="#e9d5a7" metal={0} rotation={[0,0,-.30]}/></MovingPart>
     {cello && <Rod at={[0, -0.20, 0]} radius={0.026} length={0.5} color="#c3c9d0" />}
   </group>
 }
@@ -207,7 +216,7 @@ function Horn({ kind }: { kind: 'trumpet' | 'trombone' | 'tuba' }) {
     </>}
     {kind !== 'trombone' && [0, 1, 2].map((i) => <group key={i}>
       <Rod at={[-0.25 + i * 0.21, 1.16, 0.13]} radius={0.041} length={0.35} color={gold} />
-      <Disc at={[-0.25 + i * 0.21, 1.37, 0.13]} radius={0.08} color={bright} />
+      <MovingPart kind="valve" index={i} at={[-.25+i*.21,1.37,.13]}><Disc at={[0,0,0]} radius={.08} color={bright}/></MovingPart>
     </group>)}
   </group>
 }
@@ -282,7 +291,8 @@ function StudioRig({ voice = false }: { voice?: boolean }) {
   </group>
 }
 
-export function InstrumentModelMesh({ model, tint }: { model: InstrumentModel; tint: string }) {
+export function InstrumentModelMesh({model,tint,notes=[]}:{model:InstrumentModel;tint:string;notes?:readonly NoteEvent[]}){return <NotesContext.Provider value={notes}><InstrumentBody model={model} tint={tint}/></NotesContext.Provider>}
+function InstrumentBody({ model, tint }: { model: InstrumentModel; tint: string }) {
   switch (model) {
     case 'drums': return <DrumKit tint={tint} />
     case 'grandPiano': return <GrandPiano tint={tint} />

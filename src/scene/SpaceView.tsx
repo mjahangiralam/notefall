@@ -133,7 +133,7 @@ function SpaceInstrument({ index, track, notes, position, scaleFactor }: { index
   })
   return <group ref={group} position={position}>
     <pointLight ref={light} color={tint} distance={4} intensity={0.5} />
-    <group ref={mechanism}><InstrumentModelMesh model={model} tint={tint} /></group>
+    <group ref={mechanism}><InstrumentModelMesh model={model} tint={tint} notes={notes} /></group>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,.015,0]}><ringGeometry args={[.78,.82,48]}/><meshBasicMaterial color={tint} transparent opacity={.5}/></mesh>
     <ModelNameplate label={modelLabel} />
   </group>
@@ -157,6 +157,7 @@ function checkerTexture(): THREE.CanvasTexture {
 function StageLighting(){const key=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.SpotLight>(null);useFrame(()=>{const s=getResolvedSettings(),song=useStore.getState().song,t=audioEngine.currentMidiTime(),v=song?songExpressionAt(song,t):1;const amount=s.studioDirector?Math.max(.5,Math.min(2, s.noteLightIntensity))*(.65+.35*v):1;if(key.current)key.current.intensity=2.3*amount;if(fill.current){fill.current.intensity=3.5*amount;fill.current.color.set('#7dd3fc');if(s.studioDirector)fill.current.color.lerp(new THREE.Color(s.backgroundColor),.3)}});return <><directionalLight ref={key} castShadow shadow-mapSize={[1024,1024]} position={[-5,9,6]} intensity={2.3} color="#dbeafe"/><spotLight ref={fill} position={[2,9,-4]} intensity={3.5} angle={.55} penumbra={.7} color="#7dd3fc"/></>}
 export function SpaceView() {
   const song = useStore((s) => s.song)
+  const stage = useStore(s=>s.settings.studioStage)
   const checker = useMemo(checkerTexture, [])
   useEffect(() => () => checker.dispose(), [checker])
   const active = useMemo(() => {
@@ -174,10 +175,12 @@ export function SpaceView() {
   return <group>
     <hemisphereLight args={['#dbeafe', '#172033', 1.45]} />
     <StageLighting />
+    {stage==='concert'&&<group>{Array.from({length:18},(_,i)=>{const a=Math.PI*.55+i*Math.PI*1.0/17;return <mesh key={i} position={[Math.sin(a)*8,2.4,Math.cos(a)*8]}><cylinderGeometry args={[.16,.19,7.6,12]}/><meshStandardMaterial color="#72533c" roughness={.65}/></mesh>})}<mesh position={[0,2.1,-8.2]}><boxGeometry args={[13,7,.25]}/><meshStandardMaterial color="#362330" roughness={.95}/></mesh></group>}
+    {stage==='space'&&<group>{Array.from({length:64},(_,i)=>{const a=i*2.39996323,r=8+(i%11)*1.7;return <mesh key={i} position={[Math.cos(a)*r,2+(i%7)*1.2,Math.sin(a)*r]}><sphereGeometry args={[.035+(i%4)*.012,6,6]}/><meshBasicMaterial color={i%3===0?'#9fbcff':'#e4efff'}/></mesh>})}</group>}
     {Array.from({length:24},(_,i)=>{const a=i*Math.PI/12;return <mesh key={i} position={[Math.cos(a)*5.5,-1.08,Math.sin(a)*5.5]}><sphereGeometry args={[.055,10,8]}/><meshBasicMaterial color="#d7a96d"/></mesh>})}
     <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.65, 0]}>
       <planeGeometry args={[180, 180]} />
-      <meshStandardMaterial map={checker} metalness={0.08} roughness={0.8} />
+      <meshStandardMaterial map={stage==='studio'?checker:undefined} color={stage==='concert'?'#443526':stage==='space'?'#060918':'#ffffff'} metalness={stage==='space'?.4:.08} roughness={0.8} />
     </mesh>
     <mesh position={[0, -1.42, 0]}>
       <cylinderGeometry args={[5.65, 6.0, 0.46, 80]} />

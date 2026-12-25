@@ -82,6 +82,7 @@ type SettingsBase = {
   trackMixer: TrackMixer
   studioLocalBank: boolean
   studioDirector: boolean
+  studioStage: 'concert' | 'studio' | 'space'
   // Layout
   // On-screen keyboard position: 0 = its front edge on the bottom of the
   // view, 1 = its back edge on the top. Applied as a lens shift, so the
@@ -911,6 +912,7 @@ export const defaultSettings: Settings = {
   trackMixer: {},
   studioLocalBank: true,
   studioDirector: false,
+  studioStage: 'concert',
   keyboardScreenY: 0.27,
   cameraFov: 32,
   cameraPos: [0, 0, 12],

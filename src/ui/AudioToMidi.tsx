@@ -12,6 +12,7 @@ type Result={notes:NoteEvent[];name:string}
 type WorkerMessage={kind:'progress';progress:number}|{kind:'done';notes:NoteEvent[]}|{kind:'error';message:string}
 export function AudioToMidi(){
  const [open,setOpen]=useState(false),[file,setFile]=useState<File|null>(null),[mode,setMode]=useState<TranscriptionMode>('melody')
+ const [inputBand,setInputBand]=useState('mix')
  const [minDuration,setMinDuration]=useState(DEFAULT_TRANSCRIPTION.minDuration),[sensitivity,setSensitivity]=useState(DEFAULT_TRANSCRIPTION.sensitivity)
  const [busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState(''),[result,setResult]=useState<Result|null>(null)
  const [loading,setLoading]=useState(false)
@@ -30,7 +31,14 @@ export function AudioToMidi(){
    if(!audio.duration||audio.duration>MAX_SECONDS)throw Error('Choose audio up to 10 minutes long.')
    setStatus('Preparing mono analysis…')
    const offline=new OfflineAudioContext(1,Math.ceil(audio.duration*RATE),RATE)
-   const source=offline.createBufferSource();source.buffer=audio;source.connect(offline.destination);source.start(0)
+   const source=offline.createBufferSource();source.buffer=audio
+   if(inputBand==='side'||inputBand==='mid'){
+    if(audio.numberOfChannels<2)throw Error('Stereo isolation needs a stereo recording.')
+    const split=offline.createChannelSplitter(2),left=offline.createGain(),right=offline.createGain();left.gain.value=.5;right.gain.value=inputBand==='side'?-.5:.5;source.connect(split);split.connect(left,0);split.connect(right,1);left.connect(offline.destination);right.connect(offline.destination)
+   }else if(inputBand==='bass'||inputBand==='lead'){
+    const filter=offline.createBiquadFilter();filter.type=inputBand==='bass'?'lowpass':'bandpass';filter.frequency.value=inputBand==='bass'?250:900;filter.Q.value=inputBand==='bass'?.707:.55;source.connect(filter);filter.connect(offline.destination)
+   }else source.connect(offline.destination)
+   source.start(0)
    const mono=await offline.startRendering();if(mine!==generation.current)return
    const pcm=new Float32Array(mono.getChannelData(0))
    const w=new Worker(new URL('../musicAnalysis/audioTranscription.worker.ts',import.meta.url),{type:'module'});worker.current=w
@@ -57,6 +65,7 @@ export function AudioToMidi(){
    <div className="grid gap-3">
    <p className="text-ink-muted">Local transcription. Melody mode works best with isolated voice or instruments; chord mode is experimental, not full orchestra separation. Your audio stays on this device.</p>
    <label className="grid gap-1">MP3, WAV, M4A, OGG, FLAC (browser-supported)<input aria-label="Audio file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.aiff" disabled={busy} className="w-full rounded-field bg-fill-field text-ink file:mr-2 file:rounded-field file:border-0 file:bg-fill-selected file:px-3 file:py-2 file:text-ink" onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);setStatus('')}}/></label>
+   <StudioSelect label="Input isolation" value={inputBand} disabled={busy} onChange={v=>{setInputBand(v);setResult(null)}} options={[{value:'mix',label:'Full mix'},{value:'mid',label:'Stereo center (estimate)'},{value:'side',label:'Stereo sides (estimate)'},{value:'bass',label:'Bass frequency band'},{value:'lead',label:'Midrange frequency band'}]}/><p className="text-ink-muted">Isolation uses stereo and frequency filters, not AI source separation.</p>
    <div className="grid gap-1"><span className="text-ink-muted">Detection mode</span><StudioSelect label="Detection mode" value={mode} disabled={busy} onChange={v=>{setMode(v as TranscriptionMode);setResult(null)}} options={[{value:'melody',label:'Single melody (recommended)'},{value:'chords',label:'Multiple pitches / chords (experimental)'}]}/></div>
    <StudioRange label="Sensitivity" display={Math.round(sensitivity*100)+'%'} min={0} max={1} step={.05} value={sensitivity} disabled={busy} onChange={v=>{setSensitivity(v);setResult(null)}}/>
    <StudioRange label="Minimum note length" display={Math.round(minDuration*1000)+' ms'} min={.05} max={.5} step={.025} value={minDuration} disabled={busy} onChange={v=>{setMinDuration(v);setResult(null)}}/>
