@@ -2,6 +2,7 @@ import * as Tone from 'tone'
 import type { EqNode } from './eq'
 import type { ParsedSong } from '../midi/types'
 import { songExpressionAt } from '../midi/expressionMap'
+import { trackGain, trackMix, type TrackMixer } from './trackMixer'
 import { planTrackPresets, checkRackBudget, type TrackPresetOverrides } from './trackSoundfonts'
 import {
   buildSpeedMap,
@@ -139,42 +140,53 @@ export type LiveInputListener = (
  */
 export class AudioEngine {
   private piano: PianoInstrument | null = null
-  private trackPianos = new Map<string, PianoInstrument>()
-  private trackKeys = new Map<number, string>()
+  private trackPianos = new Map<number, PianoInstrument>()
+  private mixer: TrackMixer = {}
   private rackSignature = ''
   private rackGeneration = 0
-
   private clearTrackPianos(): void {
     this.rackGeneration++
     for (const p of this.trackPianos.values()) p.dispose()
     this.trackPianos.clear()
-    this.trackKeys.clear()
     this.rackSignature = ''
   }
-
   private pianoForTrack(track: number): PianoInstrument | null {
-    const key = this.trackKeys.get(track)
-    return (key ? this.trackPianos.get(key) : undefined) ?? this.piano
+    return this.trackPianos.get(track) ?? this.piano
   }
-
-  async prepareSongInstruments(enabled: boolean, overrides: TrackPresetOverrides): Promise<void> {
+  setTrackMixer(mixer: TrackMixer): void {
+    this.mixer=mixer
+    for (const [track,p] of this.trackPianos) {
+      const m=trackMix(mixer,track)
+      p.setVolume(this.effectiveSamplerVolume()*trackGain(mixer,track))
+      p.setTrackMix(m.pan,m.bass,m.treble)
+    }
+  }
+  private applyTrackExpression(time:number): void {
+    if (!this.song) return
+    const value=songExpressionAt(this.song,time)
+    for (const p of this.trackPianos.values()) p.setExpression(value)
+  }
+  async prepareSongInstruments(enabled: boolean, overrides: TrackPresetOverrides, mixer:TrackMixer={}): Promise<void> {
     const source = this.builtSource
     const song = this.song
-    if (!song || !source || source.kind !== 'sf2' || !enabled || !this.piano) { this.clearTrackPianos(); return }
-    const keys = planTrackPresets(song, source, enabled, overrides)
+    if (!song || !source || source.kind !== 'sf2' || !this.piano) { this.clearTrackPianos(); return }
+    const auto = planTrackPresets(song, source, enabled, overrides)
+    const keys=new Map<number,string>()
+    for(const n of song.notes)if(!keys.has(n.track))keys.set(n.track,auto.get(n.track)??source.presetKey)
     const signature = JSON.stringify([...keys])
-    if (signature === this.rackSignature) return
+    if (signature === this.rackSignature) {this.setTrackMixer(mixer);return}
     this.clearTrackPianos()
     const generation = this.rackGeneration
-    const loaded = new Map<string,PianoInstrument>()
+    const loaded = new Map<number,PianoInstrument>()
+    const buffers=new Map<string,ReadonlyMap<string,AudioBuffer>>()
+    if(this.piano.soundfont)buffers.set(source.presetKey,this.piano.soundfont.buffers)
     try {
       checkRackBudget(source, keys.values())
-      for (const key of new Set(keys.values())) {
-        if (key === source.presetKey) continue
-        const p = await createPiano(undefined, undefined, {source: {...source,presetKey:key}})
-        loaded.set(key,p)
+      for (const [track,key] of keys) {
+        const p = await createPiano(undefined, undefined, {source: {...source,presetKey:key},soundfontBuffers:buffers.get(key)})
+        loaded.set(track,p)
+        if(p.soundfont)buffers.set(key,p.soundfont.buffers)
         if (generation !== this.rackGeneration) throw new Error('Instrument selection changed during loading')
-        p.setVolume(this.effectiveSamplerVolume())
         p.setGain(this.pianoGainDb)
         if (this.reverb) p.setReverb(this.reverb)
         p.setReleaseTime(this.releaseTime)
@@ -184,8 +196,9 @@ export class AudioEngine {
         p.setPedalNoise(0)
       }
       this.trackPianos = loaded
-      this.trackKeys = keys
       this.rackSignature = signature
+      this.setTrackMixer(mixer)
+      this.applyTrackExpression(this.currentMidiTime())
     } catch (err) { for (const p of loaded.values()) p.dispose(); throw err }
   }
   private song: ParsedSong | null = null
@@ -486,7 +499,7 @@ export class AudioEngine {
    */
   private applyVolumes(): void {
     this.piano?.setVolume(this.effectiveSamplerVolume())
-    for (const p of this.trackPianos.values()) p.setVolume(this.effectiveSamplerVolume())
+    this.setTrackMixer(this.mixer)
     if (this.userAudioGain) {
       const ctx = this.userAudioGain.context
       const target = this.masterVolume * this.userAudioVolume
@@ -1027,6 +1040,7 @@ export class AudioEngine {
     for (const stop of this.liveStops.values()) stop()
     this.liveStops.clear()
 
+    this.applyTrackExpression(midiClamped)
     // Trigger newly-spanning song notes (not already in `active`). Each
     // gets a normal note-on so listeners (particles / glow / flash) react,
     // and audio is started at the new context time so the user hears what
@@ -1038,7 +1052,7 @@ export class AudioEngine {
         if (this.active.has(n.id)) continue
         const playedMidi = n.midi + this.transpose
         if (playedMidi < 0 || playedMidi > 127) continue
-        const shaped = this.shapeVelocity(n.velocity) * songExpressionAt(this.song, n.time)
+        const shaped = this.shapeVelocity(n.velocity) * (this.trackPianos.has(n.track) ? 1 : songExpressionAt(this.song, n.time))
         const soft = softPedalNote(softValueAt(this.song.controls, n.time), this.softPedalStrength, shaped)
         const voicePiano = this.pianoForTrack(n.track)
         const stopFn = voicePiano ? voicePiano.start(playedMidi, shaped * soft.velocityScale, audioBase, `s${n.id}`, soft.cutoffHz, 'other') : noopStop
@@ -1438,6 +1452,7 @@ export class AudioEngine {
       songTime - this.midiOffsetSec,
     )
 
+    if (!this.silent) this.applyTrackExpression(midiSongTime)
     // process pedal events: each re-targets the song-held voices' fade
     // (a drop to no lift releases them)
     while (this.pedalIdx < this.song.pedals.length && this.song.pedals[this.pedalIdx].time <= midiSongTime) {
@@ -1489,7 +1504,7 @@ export class AudioEngine {
       const offset = Math.max(0, (noteTimelineRel - currentTimelineRel) / this.rate)
       // Unique stopId per note prevents cross-talk when the same pitch repeats
       // close enough that voices overlap in smplr's voice manager.
-      const shaped = this.shapeVelocity(n.velocity) * songExpressionAt(this.song, n.time)
+      const shaped = this.shapeVelocity(n.velocity) * (this.trackPianos.has(n.track) ? 1 : songExpressionAt(this.song, n.time))
       const soft = softPedalNote(softValueAt(this.song.controls, n.time), this.softPedalStrength, shaped)
       const voicePiano = this.pianoForTrack(n.track)
       const stopFn =

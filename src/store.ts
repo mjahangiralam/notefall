@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { TrackMixer } from './audio/trackMixer'
 import { buildDefaultTrackColors } from './notes/trackPalette'
 import { setHandFallback, setHandSongSource } from './midi/noteHands'
 import { effectiveHand, useAutoHands } from './hands/effectiveHands'
@@ -78,6 +79,8 @@ type SettingsBase = {
   visualizationMode: VisualizationMode
   multiInstrument: boolean
   trackPresets: Record<string, string>
+  trackMixer: TrackMixer
+  studioLocalBank: boolean
   // Layout
   // On-screen keyboard position: 0 = its front edge on the bottom of the
   // view, 1 = its back edge on the top. Applied as a lens shift, so the
@@ -902,8 +905,10 @@ const HIT_LINE_DEFAULTS = {
 
 export const defaultSettings: Settings = {
   visualizationMode: 'piano',
-  multiInstrument: false,
+  multiInstrument: true,
   trackPresets: {},
+  trackMixer: {},
+  studioLocalBank: true,
   keyboardScreenY: 0.27,
   cameraFov: 32,
   cameraPos: [0, 0, 12],
@@ -1468,6 +1473,7 @@ const RESET_PRESERVED_KEYS = [
  * `defaultSettings[k]`.
  */
 const SONG_TIED_KEYS = [
+  'trackMixer',
   // Pins
   'settingsKeyframes',
   // MIDI clip position + length (trim)

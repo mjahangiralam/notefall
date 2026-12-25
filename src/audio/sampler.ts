@@ -111,6 +111,9 @@ export type PianoInstrument = {
   setPedalNoise(volume: number): void
   /** Master output gain. Linear scale: 0 = silent, 1 = unity, >1 = boost. */
   setVolume(value: number): void
+  setTrackMix(pan:number,bass:number,treble:number):void
+  setExpression(value:number):void
+  scheduleExpression(points:readonly {time:number;value:number}[]):void
   /** The piano's own gain in dB (`pianoGain.ts`), after the reverb and before the limiter. */
   setGain(db: number): void
   /** Start reading the output level (after the limiter); close it when done. Realtime only. */
@@ -306,6 +309,10 @@ export async function createPiano(
   limiter.attack.value = 0.003
   limiter.release.value = 0.12
   const limiterTrim = context.createGain()
+  const expressionGain=context.createGain()
+  const stereoPan=context.createStereoPanner()
+  const trackBass=context.createBiquadFilter();trackBass.type='lowshelf';trackBass.frequency.value=180
+  const trackTreble=context.createBiquadFilter();trackTreble.type='highshelf';trackTreble.frequency.value=3500
   limiterTrim.gain.value = Math.pow(10, -LIMITER_MAKEUP_DB / 20)
   // The reverb's current settings. The IR depends on the room and on the
   // source-to-listener distance only; everything else is node parameters.
@@ -481,7 +488,7 @@ export async function createPiano(
   distanceTrim.connect(pianoGain)
   pianoGain.connect(limiter)
   limiter.connect(limiterTrim)
-  limiterTrim.connect(context.destination)
+  limiterTrim.connect(expressionGain);expressionGain.connect(trackBass);trackBass.connect(trackTreble);trackTreble.connect(stereoPan);stereoPan.connect(context.destination)
 
   // The prepared samples start with a 1 ms fade-in
   // (`scripts/prepare-bitklavier.mjs`), so no fade-in storage wrapper is
@@ -548,6 +555,7 @@ export async function createPiano(
       // Below A0 sit the pedal noises' pseudo-notes: a note there (a song
       // or a transposed one) must never play them.
       if (isBuiltinPiano && (midi < PIANO_LOW_MIDI || midi > PIANO_HIGH_MIDI)) return () => {}
+      if (velocity <= 0) return () => {}
       const v127 = toV127(velocity)
       const names = isBuiltinPiano ? pianoSampleNames(midi, v127) : []
       const voice = (time: number | undefined, onEnded?: () => void): VoiceStop =>
@@ -630,6 +638,9 @@ export async function createPiano(
     setPedalNoise(volume) {
       pedalNoiseVolume = Math.max(0, Math.min(0.5, volume))
     },
+    setTrackMix(pan,bass,treble) { ramp(stereoPan.pan,Math.max(-1,Math.min(1,pan)));ramp(trackBass.gain,bass);ramp(trackTreble.gain,treble) },
+    setExpression(value) { ramp(expressionGain.gain,Math.max(0,Math.min(1,value)),0.012) },
+    scheduleExpression(points) { const param=expressionGain.gain;param.cancelScheduledValues(0);param.setValueAtTime(points[0]?.value??1,0);for(const p of points){if(p.time>=0)param.linearRampToValueAtTime(p.value,p.time)} },
     setVolume(value) {
       // Clamp to non-negative; >1 is allowed for boost (caller's choice).
       const target = Math.max(0, value)
@@ -725,6 +736,7 @@ export async function createPiano(
       safeDisconnect(wetGain)
       safeDisconnect(limiter)
       safeDisconnect(limiterTrim)
+      safeDisconnect(expressionGain);safeDisconnect(stereoPan);safeDisconnect(trackBass);safeDisconnect(trackTreble)
     },
   }
 }

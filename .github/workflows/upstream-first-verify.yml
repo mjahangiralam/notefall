@@ -1,7 +1,7 @@
 name: Verify upstream-first port
 on:
   push:
-    branches: [integration/upstream-first]
+    branches: [master, integration/upstream-first]
   workflow_dispatch:
 permissions:
   contents: read

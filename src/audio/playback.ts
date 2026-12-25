@@ -32,15 +32,13 @@ export async function playSong(): Promise<void> {
   // A hand video alone has no sound to load the piano for.
   if (song && loadStatus.state !== 'ready') {
     setLoadStatus({ state: 'loading', loaded: 0, total: 1 })
-    await audioEngine.init((p) =>
-      setLoadStatus({ state: 'loading', loaded: p.loaded, total: p.total }),
-    )
+    try { await audioEngine.init((p) => setLoadStatus({state:'loading',loaded:p.loaded,total:p.total})) } catch(err) {setLoadStatus({state:'idle'});await showAlert({title:'Audio could not load',message:String(err),tone:'error'});return}
     setLoadStatus({ state: 'ready' })
   }
   const { settings } = useStore.getState()
   if (song) {
     if (settings.multiInstrument) setLoadStatus({ state: 'loading', loaded: 0, total: 1 })
-    try { await audioEngine.prepareSongInstruments(settings.multiInstrument,settings.trackPresets) }
+    try { await audioEngine.prepareSongInstruments(settings.multiInstrument,settings.trackPresets,settings.trackMixer) }
     catch (err) { setLoadStatus({state:'ready'}); await showAlert({title:'Could not load track instruments',message:String(err),tone:'error'}); return }
     setLoadStatus({state:'ready'})
   }

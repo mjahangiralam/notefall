@@ -1,4 +1,7 @@
 import type { PianoSource } from '../audio/pianoSource'
+import { trackGain, trackMix } from '../audio/trackMixer'
+import { songExpressionAt, songExpressionPoints } from '../midi/expressionMap'
+import { midiToTimeline } from '../midi/speedMap'
 import { planTrackPresets, checkRackBudget } from '../audio/trackSoundfonts'
 import type { ParsedSong } from '../midi/types'
 import type { Settings } from '../store'
@@ -64,18 +67,26 @@ export async function renderSongAudio(
   // collapses to "userAudio mix + silence" — orders of magnitude
   // faster, and audibly identical to the muted render.
   let piano: OfflinePiano | null = null
-  const trackPianos = new Map<string, OfflinePiano>()
+  const trackPianos = new Map<number, OfflinePiano>()
   const trackKeys = pianoSource ? planTrackPresets(song,pianoSource,settings.multiInstrument,settings.trackPresets) : new Map<number,string>()
   const disposePianos = () => { piano?.dispose(); for (const p of trackPianos.values()) p.dispose() }
   if (samplerGain > 0) {
     try {
       if (pianoSource?.kind === 'sf2') checkRackBudget(pianoSource,trackKeys.values())
       piano = await loadOfflinePiano(ctx, settings, samplerGain, onProgress, signal, pianoSource)
-      if (pianoSource?.kind === 'sf2') for (const key of new Set(trackKeys.values())) {
-        if (key === pianoSource.presetKey) continue
-        const p = await loadOfflinePiano(ctx,settings,samplerGain,undefined,signal,{...pianoSource,presetKey:key})
-        p.setPedalNoise(0)
-        trackPianos.set(key,p)
+      if (pianoSource?.kind === 'sf2') {
+        const tracks=new Set(song.notes.map(n=>n.track))
+        const curves=songExpressionPoints(song)
+        const start=timeline.midiTrimStart
+        const first=Math.max(0,RENDER_LEAD+timeline.midiOffset+midiToTimeline(timeline.speedMap,start))
+        const points=[{time:0,value:songExpressionAt(song,start)},{time:first,value:songExpressionAt(song,start)},...curves.filter(p=>p.time>start).map(p=>({time:Math.max(first,RENDER_LEAD+timeline.midiOffset+midiToTimeline(timeline.speedMap,p.time)),value:p.value}))]
+        for(const track of tracks){
+          const key=trackKeys.get(track)??pianoSource.presetKey
+          const p=await loadOfflinePiano(ctx,settings,samplerGain*trackGain(settings.trackMixer,track),undefined,signal,{...pianoSource,presetKey:key})
+          const m=trackMix(settings.trackMixer,track)
+          p.setTrackMix(m.pan,m.bass,m.treble);p.setPedalNoise(0);p.scheduleExpression(points)
+          trackPianos.set(track,p)
+        }
       }
     } catch (err) { disposePianos(); throw err }
   } else {
@@ -89,7 +100,7 @@ export async function renderSongAudio(
   let rethrow = () => {}
   if (piano) {
     const events: DeferredEvent[] = []
-    scheduleSongNotes(piano, song, settings, timeline, (at, run, names) => events.push({ at, run, names }), track => trackPianos.get(trackKeys.get(track) ?? '') ?? piano!)
+    scheduleSongNotes(piano, song, settings, timeline, (at, run, names) => events.push({ at, run, names }), track => trackPianos.get(track) ?? piano!,track=>trackPianos.has(track))
     const store = piano.store
     // Each slice's samples are decoded while the one before it renders, and kept until its voices exist.
     rethrow = await runChunked(ctx, events, length / sampleRate + RENDER_LEAD, signal, (names) => {

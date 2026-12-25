@@ -4,6 +4,7 @@ import { showAlert } from '../../ui/confirm'
 import { track } from '../../usage'
 import { audioEngine } from '../engine'
 import { BUILTIN_PIANO_SOURCE, type PianoSource } from '../pianoSource'
+import { localGMSource } from '../localGM'
 import { useSoundfont } from './store'
 import { defaultPresetKey } from './toPreset'
 import type { SoundfontFile } from './types'
@@ -22,7 +23,7 @@ export function soundfontInUse(): SoundfontFile | null {
 
 export function currentPianoSource(): PianoSource {
   const file = soundfontInUse()
-  if (!file) return BUILTIN_PIANO_SOURCE
+  if (!file) return useStore.getState().settings.studioLocalBank ? localGMSource() : BUILTIN_PIANO_SOURCE
   return {
     kind: 'sf2',
     file,
@@ -33,7 +34,8 @@ export function currentPianoSource(): PianoSource {
 /** Nothing is built before the piano's first load (first play or key press); afterwards a change rebuilds it. */
 export function startSoundfontSync(): () => void {
   let lastFile: SoundfontFile | null = null
-  let lastKey: string | null = null
+  let lastKey: string | null | undefined = undefined
+  let lastMixer = useStore.getState().settings.trackMixer
   let rebuildsInFlight = 0
 
   const rebuild = async (source: PianoSource) => {
@@ -68,13 +70,15 @@ export function startSoundfontSync(): () => void {
     const file = soundfontInUse()
     const key = file
       ? chosenPresetKey(file, useStore.getState().settings.soundfontPreset)
-      : null
+      : useStore.getState().settings.studioLocalBank ? 'local-gm' : null
+    const mixer=useStore.getState().settings.trackMixer
+    if(mixer!==lastMixer){lastMixer=mixer;audioEngine.setTrackMixer(mixer)}
     if (file === lastFile && key === lastKey) return
     lastFile = file
     lastKey = key
     const source: PianoSource = file
       ? { kind: 'sf2', file, presetKey: key as string }
-      : BUILTIN_PIANO_SOURCE
+      : key==='local-gm' ? localGMSource() : BUILTIN_PIANO_SOURCE
     if (audioEngine.hasSampler()) void rebuild(source)
     else void audioEngine.setInstrument(source)
   }
@@ -89,6 +93,7 @@ export function startSoundfontSync(): () => void {
       apply()
     })
   }
+  apply()
   const offFile = useSoundfont.subscribe(schedule)
   const offSettings = useStore.subscribe(schedule)
   return () => {

@@ -136,6 +136,7 @@ export function scheduleSongNotes(
   timeline: ExportTimeline,
   defer: Defer,
   trackPiano?: (track: number) => OfflinePiano,
+  continuousExpression?: (track:number)=>boolean,
 ): void {
   const { speedMap, midiOffset, midiTrimStart, midiTrimEnd, totalDuration } = timeline
 
@@ -173,7 +174,7 @@ export function scheduleSongNotes(
     const playedMidi = n.midi + settings.transpose
     if (playedMidi < 0 || playedMidi > 127) continue
 
-    const shaped = evaluateVelocityCurve(settings.velocityCurve, n.velocity) * songExpressionAt(song, n.time)
+    const shaped = evaluateVelocityCurve(settings.velocityCurve, n.velocity) * (continuousExpression?.(n.track) ? 1 : songExpressionAt(song, n.time))
     // n.time is MIDI-time; map through the speed curve and shift by
     // `midiOffset` to land on the export timeline. Without
     // automation `midiToTimeline` is the identity, so this collapses
