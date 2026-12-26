@@ -1496,6 +1496,7 @@ const RESET_PRESERVED_KEYS = [
  * `defaultSettings[k]`.
  */
 const SONG_TIED_KEYS = [
+  'trackPresets',
   'lyricCues',
   'lyricOffset',
   'trackMixer',

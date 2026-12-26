@@ -1,5 +1,6 @@
 import type { SoundfontFile, SoundfontSample, SoundfontGenerators } from './soundfont/types'
 import type { PianoSource } from './pianoSource'
+import {withStudioSynthPresets} from './studioSynthPresets'
 const RATE=24000
 const FAMILIES=['Piano','Mallet','Organ','Guitar','Bass','Strings','Ensemble','Brass','Reed','Pipe','Synth Lead','Synth Pad','Synth FX','Ethnic','Percussive','Sound FX']
 const NAMES=['Acoustic Grand Piano','Bright Acoustic Piano','Electric Grand Piano','Honky-tonk Piano','Electric Piano 1','Electric Piano 2','Harpsichord','Clavinet','Celesta','Glockenspiel','Music Box','Vibraphone','Marimba','Xylophone','Tubular Bells','Dulcimer','Drawbar Organ','Percussive Organ','Rock Organ','Church Organ','Reed Organ','Accordion','Harmonica','Tango Accordion','Nylon Guitar','Steel Guitar','Jazz Guitar','Clean Guitar','Muted Guitar','Overdriven Guitar','Distortion Guitar','Guitar Harmonics','Acoustic Bass','Finger Bass','Pick Bass','Fretless Bass','Slap Bass 1','Slap Bass 2','Synth Bass 1','Synth Bass 2','Violin','Viola','Cello','Contrabass','Tremolo Strings','Pizzicato Strings','Orchestral Harp','Timpani','String Ensemble 1','String Ensemble 2','Synth Strings 1','Synth Strings 2','Choir Aahs','Voice Oohs','Synth Voice','Orchestra Hit','Trumpet','Trombone','Tuba','Muted Trumpet','French Horn','Brass Section','Synth Brass 1','Synth Brass 2','Soprano Sax','Alto Sax','Tenor Sax','Baritone Sax','Oboe','English Horn','Bassoon','Clarinet','Piccolo','Flute','Recorder','Pan Flute','Blown Bottle','Shakuhachi','Whistle','Ocarina','Square Lead','Saw Lead','Calliope','Chiff Lead','Charang','Voice Lead','Fifths Lead','Bass + Lead','New Age Pad','Warm Pad','Polysynth','Choir Pad','Bowed Pad','Metallic Pad','Halo Pad','Sweep Pad','Rain','Soundtrack','Crystal','Atmosphere','Brightness','Goblins','Echoes','Sci-Fi','Sitar','Banjo','Shamisen','Koto','Kalimba','Bag Pipe','Fiddle','Shanai','Tinkle Bell','Agogo','Steel Drums','Woodblock','Taiko Drum','Melodic Tom','Synth Drum','Reverse Cymbal','Guitar Fret Noise','Breath Noise','Seashore','Bird Tweet','Telephone Ring','Helicopter','Applause','Gunshot']
@@ -41,5 +42,5 @@ export function localGMSource():Extract<PianoSource,{kind:'sf2'}>{
   drums.push({sample:add({name:'Drum '+key,rate:RATE,originalPitch:key,pitchCorrectionCents:0,loopStartFrame:0,loopEndFrame:length,data}),keyRange:[key,key],gens:{sampleModes:0}})
  }
  const instrument=file.instruments.length;file.instruments.push({name:'Studio Drum Kit',zones:drums});file.presets.push({key:'128:0',bank:128,program:0,name:'Studio Drum Kit',zones:[{instrument,gens:{}}]})
- cached={kind:'sf2',file,presetKey:'0:0'};return cached
+ cached={kind:'sf2',file:withStudioSynthPresets(file),presetKey:'0:0'};return cached
 }
