@@ -90,6 +90,7 @@ type SettingsBase = {
   trackPresets: Record<string, string>
   trackMixer: TrackMixer
   studioLocalBank: boolean
+  studioPresetKey: string
   studioDirector: boolean
   studioStage: 'concert' | 'studio' | 'space'
   // Layout
@@ -928,6 +929,7 @@ export const defaultSettings: Settings = {
   trackPresets: {},
   trackMixer: {},
   studioLocalBank: true,
+  studioPresetKey: '0:0',
   studioDirector: false,
   studioStage: 'concert',
   keyboardScreenY: 0.27,

@@ -26,7 +26,11 @@ export function soundfontInUse(): SoundfontFile | null {
 const useOriginalPiano=()=>Boolean(import.meta.env.VITE_SAMPLES_ROOT_URL)||(typeof location!=='undefined'&&location.origin==='https://notefall.app')||import.meta.env.DEV
 export function currentPianoSource(): PianoSource {
   const file = soundfontInUse()
-  if (!file) return useStore.getState().settings.studioLocalBank ? cachedRecordedGM()??localGMSource() : useOriginalPiano()?BUILTIN_PIANO_SOURCE:localGMSource()
+  if (!file) {
+    const s=useStore.getState().settings
+    const source=s.studioLocalBank?cachedRecordedGM()??localGMSource():useOriginalPiano()?BUILTIN_PIANO_SOURCE:localGMSource()
+    return source.kind==='sf2'?{...source,presetKey:chosenPresetKey(source.file,s.studioPresetKey)}:source
+  }
   return {
     kind: 'sf2',
     file,
@@ -78,7 +82,7 @@ export function startSoundfontSync(): () => void {
     const file = soundfontInUse()
     const key = file
       ? chosenPresetKey(file, useStore.getState().settings.soundfontPreset)
-      : useStore.getState().settings.studioLocalBank ? 'local-gm' : null
+      : (useStore.getState().settings.studioLocalBank?'sampled:':'fallback:')+useStore.getState().settings.studioPresetKey
     const mixer=useStore.getState().settings.trackMixer
     if(mixer!==lastMixer){lastMixer=mixer;audioEngine.setTrackMixer(mixer)}
     if (file === lastFile && key === lastKey) return

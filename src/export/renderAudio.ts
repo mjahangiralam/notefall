@@ -44,7 +44,7 @@ export async function renderSongAudio(
   pianoSource?: PianoSource,
 ): Promise<AudioBuffer> {
   if (signal?.aborted) throw new AudioRenderAborted()
-  if(settings.midiEnabled&&settings.volume*settings.midiVolume>0&&settings.studioLocalBank&&(!pianoSource||(pianoSource.kind==='sf2'&&pianoSource.file===localGMSource().file)))pianoSource=await raceWithAbort(loadRecordedGM(),signal,()=>new AudioRenderAborted())
+  if(settings.midiEnabled&&settings.volume*settings.midiVolume>0&&settings.studioLocalBank&&(!pianoSource||(pianoSource.kind==='sf2'&&pianoSource.file===localGMSource().file))){const bank=await raceWithAbort(loadRecordedGM(),signal,()=>new AudioRenderAborted());pianoSource={...bank,presetKey:bank.file.presets.some(p=>p.key===settings.studioPresetKey)?settings.studioPresetKey:bank.presetKey}}
   if(!pianoSource&&!settings.studioLocalBank&&!import.meta.env.DEV&&!import.meta.env.VITE_SAMPLES_ROOT_URL)pianoSource=localGMSource()
   const timeline = computeExportTimeline(song, settings, userAudio ?? null)
   const { totalDuration } = timeline

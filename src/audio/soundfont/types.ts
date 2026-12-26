@@ -44,6 +44,8 @@ export type SoundfontPreset = {
   bank: number
   program: number
   name: string
+  studioKind?: 'sampled'|'synthesized'|'sample-variation'|'synth-variation'
+  studioCategory?: string
   globalZone?: SoundfontZone
   zones: Array<SoundfontZone & { instrument: number }>
 }
