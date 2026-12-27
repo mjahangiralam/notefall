@@ -86,6 +86,9 @@ type SettingsBase = {
   lyricFontScale: number
   lyricColor: string
   sustainMonitor: boolean
+  reactiveGlow: boolean
+  reactiveGlowStrength: number
+  reactiveGlowSensitivity: number
   multiInstrument: boolean
   trackPresets: Record<string, string>
   trackMixer: TrackMixer
@@ -925,6 +928,9 @@ export const defaultSettings: Settings = {
   lyricFontScale: 1,
   lyricColor: '#f1d69b',
   sustainMonitor: true,
+  reactiveGlow:false,
+  reactiveGlowStrength:1,
+  reactiveGlowSensitivity:1,
   multiInstrument: true,
   trackPresets: {},
   trackMixer: {},

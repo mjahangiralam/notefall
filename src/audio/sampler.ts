@@ -21,6 +21,7 @@ import { realtimeAudioContext } from './startContext'
 import { createEqChain, type EqNode } from './eq'
 import { clampPianoGainDb, dbToGain } from './pianoGain'
 import { openLevelTap, type LevelTap } from './levelTap'
+import {connectReactiveAudio} from './reactiveAudio'
 
 /**
  * The sample set the app plays (The bitKlavier Grand, Piano Bar mic image,
@@ -75,6 +76,8 @@ const PIN_SAFETY_S = 60
 
 export type PianoInstrument = {
   readonly context: BaseAudioContext
+  /** Approximate decay of looped acoustic-piano voices under full pedal. */
+  sustainDecayTc(midi:number):number
   /**
    * Schedule a note. `atAudioTime` is in the AudioContext clock; default = now.
    * `stopId` should be unique per voice so the returned stop only ends THIS
@@ -489,7 +492,7 @@ export async function createPiano(
   distanceTrim.connect(pianoGain)
   pianoGain.connect(limiter)
   limiter.connect(limiterTrim)
-  limiterTrim.connect(expressionGain);expressionGain.connect(trackBass);trackBass.connect(trackTreble);trackTreble.connect(stereoPan);stereoPan.connect(context.destination)
+  limiterTrim.connect(expressionGain);expressionGain.connect(trackBass);trackBass.connect(trackTreble);trackTreble.connect(stereoPan);stereoPan.connect(context.destination);if(!offline)connectReactiveAudio(stereoPan)
 
   // The prepared samples start with a 1 ms fade-in
   // (`scripts/prepare-bitklavier.mjs`), so no fade-in storage wrapper is
@@ -544,6 +547,7 @@ export async function createPiano(
     context,
     store,
     soundfont,
+    sustainDecayTc(midi){const p=source.kind==='sf2'?source.file.presets.find(p=>p.key===source.presetKey):undefined;return p&&p.program<=3&&(p.bank<128||p.bank>=2100&&p.bank<=2102)?Math.max(1.1,6*Math.pow(.5,(midi-36)/24)):Infinity},
     namesFor(midi, velocity) {
       if (!isBuiltinPiano || midi < PIANO_LOW_MIDI || midi > PIANO_HIGH_MIDI) return []
       return pianoSampleNames(midi, toV127(velocity))

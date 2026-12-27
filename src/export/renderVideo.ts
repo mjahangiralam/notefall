@@ -7,6 +7,7 @@ import { getR3FState, setExportFps } from '../scene/exportBridge'
 import { settleKeyboardLook } from '../scene/keyboardLook'
 import { AudioRenderAborted, VideoRenderAborted } from './errors'
 import { renderSongAudio } from './renderAudio'
+import {setReactiveExportBuffer} from '../audio/reactiveAudio'
 import { MAX_ENCODE_QUEUE, raceWithAbort, yieldToEventLoop } from './async'
 import { encodeAudioBuffer } from './codec/audio'
 import { computeExportTimeline } from './timeline'
@@ -300,6 +301,7 @@ export async function renderSongVideo(
           })
         : null
 
+    if(settings.reactiveGlow&&audioRenderPromise)setReactiveExportBuffer(await raceWithAbort(audioRenderPromise,signal,onAbort))
     videoEncoder.configure(videoEncoderConfig(codec, width, height, fps, videoBitrateKbps))
 
     const usPerFrame = Math.round(1_000_000 / fps)
@@ -375,6 +377,7 @@ export async function renderSongVideo(
     onProgress?.({ phase: 'done' })
     return blob
   } finally {
+    setReactiveExportBuffer(null)
     // An export that did not finish leaves no partial file behind.
     if (!muxerDone) await muxer.abort()
     try {

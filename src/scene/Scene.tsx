@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useStore, useSettingsSlice } from '../store'
 import { getResolvedSettings, updateResolvedSettings } from './automatedSettings'
+import {reactiveLevel} from '../audio/reactiveAudio'
 import { setHex } from './setHex'
 import { mark } from './perfFlags'
 import { ScoreCamera, ScoreView } from './ScoreView'
@@ -207,12 +208,14 @@ function BackgroundSync() {
  * properties react-three-postprocessing maps the props to).
  */
 function BloomSync({ bloomRef }: { bloomRef: React.RefObject<BloomEffect | null> }) {
-  useFrame(() => {
+  useFrame((state,dt) => {
     const eff = bloomRef.current
     if (!eff) return
     const r = getResolvedSettings()
+    const boost=r.reactiveGlow?1+(r.reactiveGlowStrength??1)*reactiveLevel(audioEngine.currentSongTime(),dt,state.frameloop==='never',r.reactiveGlowSensitivity??1):1
+    if(r.reactiveGlow&&boost>1.01&&state.frameloop!=='never')frameDemandInternals.graceActive()
     ;(eff as MaskedBloomEffect).setParams({
-      glowStrength: r.bloomGlowStrength,
+      glowStrength: r.bloomGlowStrength*boost,
       glowSize: r.bloomGlowSize,
       hazeAmount: r.bloomHazeAmount,
       hazeSize: r.bloomHazeSize,

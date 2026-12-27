@@ -29,10 +29,10 @@ export function pedalLift(value: number): number {
  * Fade time constant at `lift`. `releaseTc` is the plain key release's
  * (smoothRelease: release time / 5), used at no lift and as the floor.
  */
-export function dampTc(lift: number, releaseTc: number): number {
-  if (lift >= 1) return Infinity
+export function dampTc(lift: number, releaseTc: number,naturalTc=Infinity): number {
   if (lift <= 0) return releaseTc
-  return Math.max(releaseTc, (HALF_LIFT_TC * lift) / (1 - lift))
+  const damper=lift>=1?Infinity:Math.max(releaseTc,(HALF_LIFT_TC*lift)/(1-lift))
+  return Math.max(releaseTc,1/(1/damper+1/naturalTc))
 }
 
 /** Lift in force at `time`: the last pedal event at or before it. */

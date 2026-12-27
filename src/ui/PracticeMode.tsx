@@ -10,7 +10,7 @@ import {ensureStudioSampleSource} from '../audio/soundfont/sync'
 import {buildPracticeSteps,PracticeMatcher,type PracticeStep} from '../musicAnalysis/practice'
 import type {NoteEvent,ParsedSong} from '../midi/types'
 type Input='usb'|'mic'
-type Session={song:ParsedSong;steps:PracticeStep[];index:number;matcher:PracticeMatcher;off:(()=>void)[];ctx?:AudioContext;stream?:MediaStream;worker?:Worker;node?:AudioWorkletNode;micPitch:number|null;lastInput:number|null;errorSound:boolean;ignoreMicUntil:number;lastAlert:number;stopAlert?:()=>void}
+type Session={song:ParsedSong;steps:PracticeStep[];index:number;matcher:PracticeMatcher;off:(()=>void)[];ctx?:AudioContext;stream?:MediaStream;worker?:Worker;node?:AudioWorkletNode;micPitches:Set<number>;lastInput:number|null;errorSound:boolean;ignoreMicUntil:number;lastAlert:number;stopAlert?:()=>void}
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
 const pitchName=(p:number)=>names[p%12]+(Math.floor(p/12)-1)
 function release(s:Session){s.stopAlert?.();s.off.forEach(fn=>fn());s.stream?.getTracks().forEach(t=>t.stop());s.worker?.terminate();if(s.node){s.node.port.onmessage=null;try{s.node.disconnect()}catch{}}if(s.ctx&&s.ctx.state!=='closed')void s.ctx.close().catch(()=>{})}
@@ -18,6 +18,7 @@ export function PracticeMode(){
  const song=useStore(s=>s.song),transport=useStore(s=>s.transport)
  const [open,setOpen]=useState(false),[input,setInput]=useState<Input>('usb'),[track,setTrack]=useState('-1'),[device,setDevice]=useState(''),[devices,setDevices]=useState(midiInput.getDevices()),[phase,setPhase]=useState<'idle'|'loading'|'moving'|'waiting'|'done'>('idle')
  const [errorSound,setErrorSound]=useState(true)
+ const [micChords,setMicChords]=useState(false)
  const [message,setMessage]=useState(''),[targets,setTargets]=useState<number[]>([]),[matched,setMatched]=useState<number[]>([]),[last,setLast]=useState<number|null>(null),[count,setCount]=useState({done:0,total:0,mistakes:0})
  const active=useRef<Session|null>(null)
  const finish=(message:string,completed=false)=>{
@@ -63,10 +64,10 @@ export function PracticeMode(){
  const start=async()=>{
   if(!song||active.current||transport==='playing')return
   const settings=useStore.getState().settings
-  const steps=buildPracticeSteps(song.notes,{track:Number(track),melody:input==='mic',transpose:settings.transpose,start:settings.midiTrimStartSec,end:settings.midiTrimEndSec??song.duration})
+  const steps=buildPracticeSteps(song.notes,{track:Number(track),melody:input==='mic'&&!micChords,transpose:settings.transpose,start:settings.midiTrimStartSec,end:settings.midiTrimEndSec??song.duration})
   if(!steps.length){setMessage('No playable notes in this selection.');return}
   if(input==='usb'&&!device){setMessage('Connect and select a MIDI device first.');return}
-  const s:Session={song,steps,index:0,matcher:new PracticeMatcher(),off:[],micPitch:null,lastInput:null,errorSound,ignoreMicUntil:0,lastAlert:-Infinity}
+  const s:Session={song,steps,index:0,matcher:new PracticeMatcher(),off:[],micPitches:new Set(),lastInput:null,errorSound,ignoreMicUntil:0,lastAlert:-Infinity}
   active.current=s;setPhase('loading');setMessage('Preparing practice input…');setCount({done:0,total:steps.length,mistakes:0});setLast(null)
   try{
    if(input==='usb'){
@@ -84,19 +85,18 @@ export function PracticeMode(){
     if(active.current!==s){stream.getTracks().forEach(t=>t.stop());return}
     s.stream=stream;await resume;await ctx.audioWorklet.addModule('/mic-midi-worklet.js');if(active.current!==s)return
     const worker=new Worker(new URL('../musicAnalysis/liveMidi.worker.ts',import.meta.url),{type:'module'});s.worker=worker
-    worker.postMessage({kind:'init',sensitivity:.55,minimum:.075})
-    worker.onmessage=(e:MessageEvent<{kind:string;active?:NoteEvent|null;message?:string}>)=>{
+    worker.postMessage({kind:'init',sensitivity:.55,minimum:.075,mode:micChords?'chords':'melody'})
+    worker.onmessage=(e:MessageEvent<{kind:string;active?:NoteEvent|null;activeNotes?:NoteEvent[];message?:string}>)=>{
      if(active.current!==s)return
      if(e.data.kind==='error'){finish(e.data.message??'Microphone error.');return}
      if(e.data.kind!=='live'||performance.now()<s.ignoreMicUntil)return
-     const next=e.data.active?.midi??null
-     if(next===s.micPitch)return
-     if(s.micPitch!==null)note(s,s.micPitch,false)
-     s.micPitch=next
-     if(next!==null)note(s,next,true)
+     const next=new Set((e.data.activeNotes??(e.data.active?[e.data.active]:[])).map(n=>n.midi))
+     for(const pitch of s.micPitches)if(!next.has(pitch))note(s,pitch,false)
+     for(const pitch of next)if(!s.micPitches.has(pitch))note(s,pitch,true)
+     s.micPitches=next
     }
     worker.onerror=()=>{if(active.current===s)finish('Microphone detector failed.')}
-    const node=new AudioWorkletNode(ctx,'nf-mic-midi',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1});s.node=node
+    const node=new AudioWorkletNode(ctx,'nf-mic-midi',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,processorOptions:{chords:micChords}});s.node=node
     node.port.onmessage=e=>{if(active.current===s)worker.postMessage({kind:'frame',...e.data},[e.data.pcm.buffer])}
     const src=ctx.createMediaStreamSource(stream),mute=ctx.createGain();mute.gain.value=0;src.connect(node);node.connect(mute);mute.connect(ctx.destination)
     stream.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{if(active.current===s)finish('Microphone disconnected.')},{once:true}))
@@ -114,10 +114,11 @@ export function PracticeMode(){
  <Dialog title="Wait for the right note" width={470} isOpen={open} onOpenChange={v=>{if(!busy)setOpen(v)}} dismissable={!busy} actions={<StudioButton disabled={busy} onClick={()=>setOpen(false)}>Close</StudioButton>}>
  <div className="grid gap-3">
  <p className="text-ink-muted">Import any MIDI, select the part you want to learn, and play along. The actual timeline freezes at each target and continues only when the correct pitch or chord is played. Reference audio is muted during practice.</p>
- <StudioSelect label="Practice input" value={input} onChange={v=>{setInput(v as Input);setMessage('')}} disabled={busy} options={[{value:'usb',label:'USB MIDI keyboard'},{value:'mic',label:'Live microphone (melody)'}]}/>
+ <StudioSelect label="Practice input" value={input} onChange={v=>{setInput(v as Input);setMessage('')}} disabled={busy} options={[{value:'usb',label:'USB MIDI keyboard'},{value:'mic',label:'Live microphone'}]}/>
  {input==='usb'&&<><StudioButton disabled={busy} onClick={()=>void connect()}>Connect / scan MIDI devices</StudioButton>{devices.length>0&&<StudioSelect label="MIDI keyboard" value={device} onChange={setDevice} disabled={busy} options={devices.map(d=>({value:d.id,label:d.name}))}/>}</>}
- <StudioSelect label="Part to practice" value={track} onChange={setTrack} disabled={busy} options={[{value:'-1',label:input==='mic'?'Highest note at each onset':'All tracks / chords'},...(song?.tracks??[]).map((t,i)=>({value:String(i),label:t.name,hasNotes:t.hasNotes})).filter(t=>t.hasNotes)]}/>
- <p className="text-caption text-ink-muted">{input==='mic'?'Microphone permission is requested at Start. Sing or play a single pitch; for chords, the highest note is used. No raw audio is saved or uploaded.':'For chords, press the required keys together. Repeated notes require a new press.'}</p>
+ {input==='mic'&&<StudioSwitch label="Experimental microphone chord recognition" selected={micChords} onChange={setMicChords} disabled={busy}/>}
+ <StudioSelect label="Part to practice" value={track} onChange={setTrack} disabled={busy} options={[{value:'-1',label:input==='mic'&&!micChords?'Highest note at each onset':'All tracks / chords'},...(song?.tracks??[]).map((t,i)=>({value:String(i),label:t.name,hasNotes:t.hasNotes})).filter(t=>t.hasNotes)]}/>
+ <p className="text-caption text-ink-muted">{input==='mic'?'Microphone permission is requested at Start. Choose melody or experimental chord input. Chord detection can confuse harmonics. No raw audio is saved or uploaded.':'For chords, press the required keys together. Repeated notes require a new press.'}</p>
  <StudioSwitch label="Play a sound for incorrect notes" selected={errorSound} disabled={busy} onChange={setErrorSound}/>
  <StudioButton primary disabled={busy||!song||transport==='playing'} onClick={()=>void start()}>Start practice</StudioButton>
  {phase==='loading'&&<StudioButton onClick={()=>finish('Practice cancelled.')}>Cancel</StudioButton>}

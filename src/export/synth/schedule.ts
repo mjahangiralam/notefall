@@ -184,6 +184,7 @@ export function scheduleSongNotes(
     const soft = softPedalNote(softValueAt(song.controls, n.time), settings.softPedalStrength, shaped)
     const voicePiano = trackPiano?.(n.track) ?? piano
     const names = voicePiano.namesFor(playedMidi, shaped * soft.velocityScale)
+    const naturalTc=voicePiano.sustainDecayTc(playedMidi)
     defer(onTime, () => {
       // Clamp the natural note-off to the trim end (MIDI-time). Under a
       // lifted pedal the voice is kept and faded at the depth's rate, re-targeted
@@ -199,12 +200,12 @@ export function scheduleSongNotes(
       let lift = start.lift
       let at = tl(naturalOff)
       let faded = 0
-      voice.decay(at, dampTc(lift, releaseTc))
+      voice.decay(at, dampTc(lift, releaseTc,naturalTc))
       for (let i = start.next; ; i++) {
         // Next pedal event, or the end of the rendered window (a release).
         const ev = i < song.pedals.length && song.pedals[i].time < pedalEnd ? song.pedals[i] : null
         const nextAt = tl(ev ? ev.time : pedalEnd)
-        const tc = dampTc(lift, releaseTc)
+        const tc = dampTc(lift, releaseTc,naturalTc)
         if (faded + (nextAt - at) / tc >= SILENT_TCS) {
           voice.end(at + (SILENT_TCS - faded) * tc)
           break
@@ -217,7 +218,7 @@ export function scheduleSongNotes(
           voice.end(at + releaseTime)
           break
         }
-        if (nextLift !== lift) voice.decay(at, dampTc(nextLift, releaseTc))
+        if (nextLift !== lift) voice.decay(at, dampTc(nextLift, releaseTc,naturalTc))
         lift = nextLift
       }
     }, names)

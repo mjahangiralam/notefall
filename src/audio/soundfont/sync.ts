@@ -28,8 +28,8 @@ export function currentPianoSource(): PianoSource {
   const file = soundfontInUse()
   if (!file) {
     const s=useStore.getState().settings
-    const source=s.studioLocalBank?cachedRecordedGM()??localGMSource():useOriginalPiano()?BUILTIN_PIANO_SOURCE:localGMSource()
-    return source.kind==='sf2'?{...source,presetKey:chosenPresetKey(source.file,s.studioPresetKey)}:source
+    const source:PianoSource=s.studioLocalBank?cachedRecordedGM()??localGMSource():useOriginalPiano()?BUILTIN_PIANO_SOURCE:localGMSource()
+    return source.kind==='sf2'?{...source,presetKey:chosenPresetKey(source.file,s.studioPresetKey??'0:0')}:source
   }
   return {
     kind: 'sf2',

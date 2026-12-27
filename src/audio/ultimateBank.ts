@@ -92,16 +92,16 @@ const drumStyles=['808 inspired','909 inspired','Deep EDM','Retro electronic','D
  * the original bank. These are presets, not 1,440 independently recorded instruments. */
 export function withUltimatePresets(file:SoundfontFile,baseKind:'sampled'|'synthesized'):SoundfontFile{
  if(file.presets.some(p=>p.key==='2000:0'))return file
- const samples=file.samples.slice(),instruments=file.instruments.slice(),presets=file.presets.map(p=>({...p,studioKind:p.studioKind??(p.key==='119:80'?'synthesized':baseKind)}))
+ const samples=file.samples.slice(),instruments=file.instruments.slice(),presets:SoundfontPreset[]=file.presets.map(p=>({...p,studioKind:p.studioKind??(p.key==='119:80'?'synthesized':baseKind)}))
  const used=new Set(presets.map(p=>p.key))
- const add=(p:SoundfontPreset)=>{if(!used.has(p.key)){presets.push(p as typeof presets[number]);used.add(p.key)}}
+ const add=(p:SoundfontPreset)=>{if(!used.has(p.key)){presets.push(p);used.add(p.key)}}
  for(let family=0;family<families.length;family++)for(let shade=0;shade<colors.length;shade++){
   const instrument=instruments.length
   instruments.push({name:families[family]+' '+colors[shade],zones:synthSamples(samples,family,shade)})
   for(let envelope=0;envelope<envelopes.length;envelope++){
    const a=envelopes[envelope],bank=2000+family,program=shade*8+envelope
    // Preset offsets add to the SF2 default (-12000 timecents).
-   add({key:bank+':'+program,bank,program,name:families[family]+' · '+colors[shade]+' · '+a.name,studioKind:'synthesized',studioCategory:family===12?'Synth bass':envelope===3||envelope===7?'Synth pads':envelope===1||envelope===4?'Synth plucks & keys':'Synth leads & textures',zones:[{instrument,gens:{attackTimecents:a.attack+12000,decayTimecents:a.decay+12000,sustainCb:a.sustain}}}]})
+   add({key:bank+':'+program,bank,program,name:families[family]+' · '+colors[shade]+' · '+a.name,studioKind:'synthesized',studioCategory:family===12?'Synth bass':envelope===3||envelope===7?'Synth pads':envelope===1||envelope===4?'Synth plucks & keys':'Synth leads & textures',zones:[{instrument,gens:{attackTimecents:a.attack+12000,decayTimecents:a.decay+12000,sustainCb:a.sustain}}]})
   }
  }
  const variants:{name:string;gens:SoundfontGenerators}[]=[{name:'Soft attack',gens:{attackTimecents:4200,attenuationCb:30}},{name:'Damped',gens:{decayTimecents:4500,sustainCb:850,attenuationCb:15}},{name:'Octave lower',gens:{coarseTuneSemitones:-12,attenuationCb:20}}]

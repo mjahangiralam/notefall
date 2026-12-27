@@ -1,10 +1,11 @@
 // Captures short analysis windows only; never plays or stores microphone audio.
 class NoteFallMicMidi extends AudioWorkletProcessor {
- constructor(){
+ constructor(options){
   super();
   this.stride=Math.max(1,Math.round(sampleRate/11025));
   this.rate=sampleRate/this.stride;
-  this.window=new Float32Array(1024);
+  this.size=options?.processorOptions?.chords?2048:1024;
+  this.window=new Float32Array(this.size);
   this.hop=Math.round(this.rate*.02);
   this.count=0;this.sum=0;this.n=0;
  }
@@ -14,11 +15,11 @@ class NoteFallMicMidi extends AudioWorkletProcessor {
   for(let i=0;i<input.length;i++){
    this.sum+=input[i];this.n++;
    if(this.n===this.stride){
-    this.window[this.count%1024]=this.sum/this.stride;this.sum=0;this.n=0;this.count++;
-    if(this.count>=1024&&(this.count-1024)%this.hop===0){
-     const pcm=new Float32Array(1024),p=this.count%1024;
-     pcm.set(this.window.subarray(p));pcm.set(this.window.subarray(0,p),1024-p);
-     this.port.postMessage({pcm,rate:this.rate,time:(this.count-512)/this.rate},[pcm.buffer]);
+    this.window[this.count%this.size]=this.sum/this.stride;this.sum=0;this.n=0;this.count++;
+    if(this.count>=this.size&&(this.count-this.size)%this.hop===0){
+     const pcm=new Float32Array(this.size),p=this.count%this.size;
+     pcm.set(this.window.subarray(p));pcm.set(this.window.subarray(0,p),this.size-p);
+     this.port.postMessage({pcm,rate:this.rate,time:(this.count-this.size/2)/this.rate},[pcm.buffer]);
     }
    }
   }

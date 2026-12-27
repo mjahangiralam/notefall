@@ -17,6 +17,7 @@ import {
   type LoadProgress,
 } from './sampler'
 import type { LevelTap } from './levelTap'
+import {connectReactiveAudio} from './reactiveAudio'
 import { now } from './clock'
 import { devNoAudio } from '../dev/mode'
 import { startAudioContext, realtimeAudioContext, peekRealtimeAudioContext } from './startContext'
@@ -39,6 +40,7 @@ type ActiveNote = {
   id: number
   midi: number
   endTime: number
+  naturalTc?: number
   stop: (time?: number) => void
 }
 
@@ -273,6 +275,7 @@ export class AudioEngine {
     lift: number
     at: number
     faded: number
+    naturalTc: number
   }> = []
 
   private listeners = new Set<KeyEventListener>()
@@ -716,6 +719,7 @@ export class AudioEngine {
     const gain = ctx.createGain()
     gain.gain.value = this.masterVolume * this.userAudioVolume
     gain.connect(ctx.destination)
+    connectReactiveAudio(gain)
     this.userAudioGain = gain
     return gain
   }
@@ -1072,7 +1076,7 @@ export class AudioEngine {
         const voicePiano = this.pianoForTrack(n.track)
         const stopFn = voicePiano ? voicePiano.start(playedMidi, shaped * soft.velocityScale, audioBase, `s${n.id}`, soft.cutoffHz, 'other') : noopStop
         const endTime = Math.min(n.time + n.duration, seekTrimEnd)
-        this.active.set(n.id, { id: n.id, midi: playedMidi, endTime, stop: stopFn })
+        this.active.set(n.id, { id: n.id, midi: playedMidi, endTime, stop: stopFn, naturalTc:voicePiano?.sustainDecayTc(playedMidi) })
         this.emit({ type: 'on', midi: playedMidi, velocity: shaped, songTime: clamped, track: n.track, id: n.id })
       }
     }
@@ -1177,9 +1181,9 @@ export class AudioEngine {
   }
 
   getLivePedalValue():number {return this.livePedalValue}
-  getSustainStatus():{pedal:number;keys:number;sustained:number}{
+  getSustainStatus():{pedal:number;keys:number;sustained:number;voices:number}{
     const keys=new Set<number>();for(const n of this.active.values())keys.add(n.midi);for(const n of this.liveNotes)if(n.endTime===null)keys.add(n.midi)
-    return {pedal:Math.max(this.livePedalValue,this.pedalEnabled?this.pedalValue:0),keys:keys.size,sustained:this.pedalHeld.length}
+    return {pedal:Math.max(this.livePedalValue,this.pedalEnabled?this.pedalValue:0),keys:keys.size,sustained:new Set(this.pedalHeld.map(h=>h.midi)).size,voices:this.pedalHeld.length}
   }
   isPedalDown(): boolean {
     return this.pedalValue >= 0.5 && this.pedalEnabled
@@ -1196,11 +1200,11 @@ export class AudioEngine {
   }
 
   /** Key released under a lifted pedal: keep the voice, fading at `lift`. */
-  private holdNote(midi: number, stop: (time?: number) => void, source: 'song' | 'live', lift: number): void {
+  private holdNote(midi: number, stop: (time?: number) => void, source: 'song' | 'live', lift: number, naturalTc=Infinity): void {
     const t = (this.piano?.context.currentTime ?? 0) + STOP_BUFFER
     const voice = holdRelease(stop, t)
-    voice.decay(t, dampTc(lift, this.releaseTc()))
-    this.pedalHeld.push({ midi, voice, source, lift, at: t, faded: 0 })
+    voice.decay(t, dampTc(lift, this.releaseTc(),naturalTc))
+    this.pedalHeld.push({ midi, voice, source, lift, at: t, faded: 0,naturalTc })
   }
 
   /** Release a held voice like a plain key release. */
@@ -1224,14 +1228,14 @@ export class AudioEngine {
         this.releaseHeld(h, t)
         return false
       }
-      h.faded += Math.max(0, t - h.at) / dampTc(h.lift, releaseTc)
+      h.faded += Math.max(0, t - h.at) / dampTc(h.lift, releaseTc,h.naturalTc)
       h.at = t
       if (h.faded >= SILENT_TCS) {
         h.voice.end(t)
         return false
       }
       if (lift !== h.lift) {
-        h.voice.decay(t, dampTc(lift, releaseTc))
+        h.voice.decay(t, dampTc(lift, releaseTc,h.naturalTc))
         h.lift = lift
       }
       return true
@@ -1268,9 +1272,9 @@ export class AudioEngine {
         // pedal only counts while playing: paused, `pedalDown` is frozen at
         // the playhead's CC64 state and no pedal-up would ever flush it.
         if (pedalLift(this.livePedalValue) > 0) {
-          this.holdNote(midi, stopFn, 'live', pedalLift(this.livePedalValue))
+          this.holdNote(midi, stopFn, 'live', pedalLift(this.livePedalValue),this.piano?.sustainDecayTc(midi))
         } else if (this.playing && this.songPedalLift() > 0) {
-          this.holdNote(midi, stopFn, 'song', this.songPedalLift())
+          this.holdNote(midi, stopFn, 'song', this.songPedalLift(),this.piano?.sustainDecayTc(midi))
         } else {
           stopFn(stopTime)
         }
@@ -1539,7 +1543,7 @@ export class AudioEngine {
       // extended past the tail trim gets cut at the trim boundary
       // instead of sustaining indefinitely.
       const endTime = Math.min(n.time + n.duration, trimEnd)
-      this.active.set(n.id, { id: n.id, midi: playedMidi, endTime, stop: stopFn })
+      this.active.set(n.id, { id: n.id, midi: playedMidi, endTime, stop: stopFn, naturalTc:voicePiano?.sustainDecayTc(playedMidi) })
       this.emit({ type: 'on', midi: playedMidi, velocity: shaped, songTime, track: n.track, id: n.id })
     }
 
@@ -1550,8 +1554,8 @@ export class AudioEngine {
       // a.endTime is stored in MIDI-time (`n.time + n.duration`), so
       // compare against the MIDI-time cursor.
       if (a.endTime <= midiSongTime) {
-        if (!this.silent && this.songPedalLift() > 0) {
-          this.holdNote(a.midi, a.stop, 'song', this.songPedalLift())
+        if (!this.silent && !this.practiceGate && this.songPedalLift() > 0) {
+          this.holdNote(a.midi, a.stop, 'song', this.songPedalLift(),a.naturalTc)
         } else {
           a.stop(stopTime)
         }
