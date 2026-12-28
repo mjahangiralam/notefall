@@ -1,0 +1,41 @@
+NOTEFALL HIGH ACCURACY — LOCAL DEMUCS + BROWSER BASIC PITCH
+
+1. If you already have aligned vocals.wav and no_vocals.wav, skip separation.
+2. Otherwise install Python 3.10 or 3.11, FFmpeg and Demucs in a virtual environment.
+   Demucs is a third-party MIT-licensed Python project.
+   macOS/Linux:
+     python3.11 -m venv ~/.notefall-demucs
+     source ~/.notefall-demucs/bin/activate
+     python -m pip install "demucs==4.0.1"
+   Windows PowerShell:
+     py -3.11 -m venv .notefall-demucs
+     .\.notefall-demucs\Scripts\Activate.ps1
+     python -m pip install "demucs==4.0.1"
+   Install FFmpeg separately and ensure "ffmpeg" is on PATH.
+   Use a compatible PyTorch/torchaudio pair for your operating system; Demucs
+   is an older project and newer dependency releases can be incompatible.
+   Official setup documentation: https://github.com/facebookresearch/demucs
+
+3. Download notefall-separate.py. Run it with the Python environment active:
+     python notefall-separate.py "/path/to/song.mp4"
+   Faster four-source model:
+     python notefall-separate.py "/path/to/song.wav" --model htdemucs
+   Experimental six-source model:
+     python notefall-separate.py "/path/to/song.wav" --model htdemucs_6s
+   CUDA option is for computers with compatible CUDA hardware and PyTorch:
+     python notefall-separate.py "/path/to/song.wav" --device cuda
+
+4. In https://notefall.aieconlab.org choose Audio to MIDI > High Accuracy.
+   Select all aligned WAV stems from the output directory. Confirm the roles.
+   Include drums only if you want approximate kick/snare/hat MIDI.
+   Transcribe stems; choose original multitrack MIDI or a piano difficulty.
+
+Notes: CPU separation and transcription can be slow. First Demucs use may
+download model weights. No audio is uploaded by this helper or by NoteFall
+stem transcription. It does not install dependencies or start a network
+server. NoteFall does not run Demucs inside the browser. Basic Pitch and
+Demucs are estimates, not exact score recovery. No source can guarantee
+perfectly separated instruments or preserve every original attack.
+
+Basic Pitch: https://github.com/spotify/basic-pitch-ts
+Demucs: https://github.com/facebookresearch/demucs

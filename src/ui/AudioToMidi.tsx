@@ -1,5 +1,6 @@
 import { Dialog, Progress, Button, SegmentedControl } from './kit'
 import { MicrophoneToMidi } from './MicrophoneToMidi'
+import {StemToMidi} from './StemToMidi'
 import { StudioRange, StudioSelect, StudioButton } from './StudioControls'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_TRANSCRIPTION, transcriptionSong, type TranscriptionMode } from '../musicAnalysis/audioTranscription'
@@ -13,7 +14,7 @@ type Result={notes:NoteEvent[];name:string}
 type WorkerMessage={kind:'status';message:string}|{kind:'progress';progress:number}|{kind:'done';notes:NoteEvent[];detected:number}|{kind:'error';message:string}
 export function AudioToMidi(){
  const [open,setOpen]=useState(false),[file,setFile]=useState<File|null>(null),[mode,setMode]=useState<TranscriptionMode>('neural')
- const [source,setSource]=useState<'file'|'mic'>('file'),[micBusy,setMicBusy]=useState(false)
+ const [source,setSource]=useState<'file'|'mic'|'stems'>('file'),[micBusy,setMicBusy]=useState(false)
  const [cleanup,setCleanup]=useState<CleanupMode>('balanced')
  const [inputBand,setInputBand]=useState('mix')
  const [minDuration,setMinDuration]=useState(DEFAULT_TRANSCRIPTION.minDuration),[sensitivity,setSensitivity]=useState(DEFAULT_TRANSCRIPTION.sensitivity)
@@ -68,8 +69,8 @@ export function AudioToMidi(){
   <Button size="sm" aria-expanded={open} onPress={()=>setOpen(true)}>Audio → MIDI</Button>
   <Dialog title="Audio to MIDI" isOpen={open} onOpenChange={setOpen} width={460} dismissable={!busy&&!loading&&!micBusy} actions={<StudioButton disabled={busy||loading||micBusy} onClick={()=>setOpen(false)}>Close</StudioButton>}>
    <div className="grid gap-3">
-   <SegmentedControl aria-label="Audio source" value={source} onChange={v=>{if(!busy&&!loading&&!micBusy)setSource(v)}} options={[{value:'file',label:'Audio file'},{value:'mic',label:'Live microphone'}]}/>
-   {source==='mic'?<MicrophoneToMidi onBusyChange={setMicBusy} onOpened={()=>setOpen(false)}/>:<>
+   <SegmentedControl aria-label="Audio source" value={source} onChange={v=>{if(!busy&&!loading&&!micBusy)setSource(v)}} options={[{value:'file',label:'Audio file'},{value:'stems',label:'High Accuracy'},{value:'mic',label:'Live microphone'}]}/>
+   {source==='mic'?<MicrophoneToMidi onBusyChange={setMicBusy} onOpened={()=>setOpen(false)}/>:source==='stems'?<StemToMidi onBusyChange={setMicBusy} onOpened={()=>setOpen(false)}/>:<>
    <p className="text-ink-muted">Neural transcription uses Spotify Basic Pitch for overlapping pitches, chord recognition and note onsets. Fast melody and spectral modes work without the neural model. Audio stays on this device; a full orchestral mix is not automatically separated into instruments.</p>
    <label className="grid gap-1">MP3, WAV, M4A, OGG, FLAC (browser-supported)<input aria-label="Audio file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.aiff" disabled={busy} className="w-full rounded-field bg-fill-field text-ink file:mr-2 file:rounded-field file:border-0 file:bg-fill-selected file:px-3 file:py-2 file:text-ink" onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);setStatus('')}}/></label>
    <StudioSelect label="Input isolation" value={inputBand} disabled={busy} onChange={v=>{setInputBand(v);setResult(null)}} options={[{value:'mix',label:'Full mix'},{value:'mid',label:'Stereo center (estimate)'},{value:'side',label:'Stereo sides (estimate)'},{value:'bass',label:'Bass frequency band'},{value:'lead',label:'Midrange frequency band'}]}/><p className="text-ink-muted">Isolation uses stereo and frequency filters, not AI source separation.</p>
