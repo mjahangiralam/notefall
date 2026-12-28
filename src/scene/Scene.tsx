@@ -62,7 +62,7 @@ import { applyFraming } from './framing'
 import { PICK_PLANES } from './pickPlanes'
 import { now } from '../audio/clock'
 import { FrameDriver, isSceneRunning } from './FrameDriver'
-import { frameDemandInternals } from './frameDemand'
+import { frameDemandInternals,keepAnimating } from './frameDemand'
 
 export function Scene() {
   const s = useSettingsSlice(SCENE_ROOT_KEYS)
@@ -213,7 +213,7 @@ function BloomSync({ bloomRef }: { bloomRef: React.RefObject<BloomEffect | null>
     if (!eff) return
     const r = getResolvedSettings()
     const boost=r.reactiveGlow?1+(r.reactiveGlowStrength??1)*reactiveLevel(audioEngine.currentSongTime(),dt,state.frameloop==='never',r.reactiveGlowSensitivity??1):1
-    if(r.reactiveGlow&&boost>1.01&&state.frameloop!=='never')frameDemandInternals.graceActive()
+    if(r.reactiveGlow&&boost>1.01&&state.frameloop!=='never')keepAnimating()
     ;(eff as MaskedBloomEffect).setParams({
       glowStrength: r.bloomGlowStrength*boost,
       glowSize: r.bloomGlowSize,

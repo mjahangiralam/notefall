@@ -41,3 +41,21 @@ export function addAccompaniment(song:ParsedSong,chords:Chord[],style:'bass'|'st
  if(!notes.length)return song
  return {...song,tracks:[...song.tracks,{name:style==='bass'?'Arranged bass':'Arranged strings',hasNotes:true,channel,program,instrumentName:style==='bass'?'Finger Bass':'String Ensemble 1',instrumentFamily:style==='bass'?'bass':'ensemble'}],notes:[...song.notes,...notes].sort((a,b)=>a.time-b.time||a.id-b.id)}
 }
+
+/** Editable four-section accompaniment. Original note tracks are not changed.
+ * Conservative chord-based voicings, not a trained orchestration model. */
+export function orchestrateSong(song:ParsedSong,chords:Chord[],style:'cinematic'|'chamber'):ParsedSong{
+ if(!chords.length)return song
+ const existing=song.tracks.length
+ const sections=style==='cinematic'?[{name:'Orchestra bass',program:43,lo:36,hi:47,velocity:.57},{name:'Orchestra strings',program:48,lo:48,hi:71,velocity:.46},{name:'Orchestra horns',program:60,lo:55,hi:72,velocity:.43},{name:'Orchestra woodwinds',program:73,lo:67,hi:84,velocity:.34}]:[{name:'Chamber cello',program:42,lo:36,hi:55,velocity:.49},{name:'Chamber viola',program:41,lo:48,hi:67,velocity:.41},{name:'Chamber violin',program:40,lo:60,hi:81,velocity:.38},{name:'Chamber clarinet',program:71,lo:55,hi:76,velocity:.32}]
+ let id=song.notes.reduce((m,n)=>Math.max(m,n.id),-1)+1
+ const notes:NoteEvent[]=[],last=sections.map(x=>Math.round((x.lo+x.hi)/2))
+ const choose=(pitch:number,section:number)=>{const s=sections[section];let best=s.lo,score=Infinity;for(let p=s.lo;p<=s.hi;p++)if(pc(p)===pc(pitch)&&Math.abs(p-last[section])<score){best=p;score=Math.abs(p-last[section])}last[section]=best;return best}
+ for(const [i,c] of chords.entries()){
+  const length=c.end-c.time;if(length<.15||c.confidence<.68)continue
+  const ints=TYPES.find(t=>t.label===c.quality)?.pcs??[0,4,7],tones=[c.root,c.root+(ints[1]??4),c.root+(ints[2]??7),c.root+(ints[i%ints.length]??0)]
+  sections.forEach((s,k)=>{if(k===3&&i%2===0)return;const delay=k===3?length*.5:0,span=(length-delay)*(k===2?.75:.94);if(span>.04)notes.push({id:id++,track:existing+k,time:c.time+delay,duration:span,midi:choose(tones[k],k),velocity:s.velocity})})
+ }
+ if(!notes.length)return song
+ return {...song,tracks:[...song.tracks,...sections.map((s,k)=>({name:s.name,program:s.program,channel:[1,2,3,4][k],hasNotes:notes.some(n=>n.track===existing+k),percussion:false}))],notes:[...song.notes,...notes].sort((a,b)=>a.time-b.time||a.id-b.id)}
+}
