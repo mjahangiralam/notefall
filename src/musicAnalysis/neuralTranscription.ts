@@ -1,4 +1,5 @@
 import type {NoteEvent} from '../midi/types'
+import {clipChunkNotes} from './transcriptionCleanup'
 export type NeuralEvent={startTimeSeconds:number;durationSeconds:number;pitchMidi:number;amplitude:number}
 type Runtime={
  BasicPitch:new(url:string)=>{model:Promise<unknown>;evaluateModel(pcm:Float32Array,onBatch:(f:number[][],o:number[][],c:number[][])=>void,onProgress:(p:number)=>void):Promise<void>}
@@ -39,8 +40,9 @@ export async function transcribeNeural(pcm:Float32Array,rate:number,options:{min
  const model=new tf.BasicPitch(new URL('/neural-transcription/model.json',self.location.origin).href)
  await model.model
  const duration=pcm.length/rate,chunk=30*rate,overlap=2*rate,all:NoteEvent[]=[]
- const sensitivity=clamp(options.sensitivity,0,1),onset=.62-.35*sensitivity,frame=.48-.26*sensitivity
- const minDuration=clamp(options.minDuration,.05,.5)
+ const sensitivity=clamp(options.sensitivity,0,1),onset=.70-.32*sensitivity,frame=.43-.24*sensitivity
+ // Keep short candidate fragments until global cleanup; minimum duration is applied after stitching.
+ const minDuration=Math.min(.035,clamp(options.minDuration,.025,.5))
  for(let pos=0;pos<pcm.length;pos+=chunk){
   const start=Math.max(0,pos-overlap),end=Math.min(pcm.length,pos+chunk+overlap),frames:number[][]=[],onsets:number[][]=[]
   status('Neural transcription · segment '+(Math.floor(pos/chunk)+1)+' / '+Math.ceil(pcm.length/chunk))
@@ -49,12 +51,12 @@ export async function transcribeNeural(pcm:Float32Array,rate:number,options:{min
    await model.evaluateModel(pcm.subarray(start,end),(f,o)=>{frames.push(...f);onsets.push(...o)},p=>progress(Math.min(.97,(pos+p*Math.min(chunk,pcm.length-pos))/pcm.length*.97)))
    if(frames.length){
     const events=tf.noteFramesToTime(tf.outputToNotesPoly(frames,onsets,onset,frame,Math.max(3,Math.round(minDuration*22050/256)),true,null,null))
-    // Use the middle region of overlapping chunks; events belong to their onset region.
+    // Use central time ownership, not onset ownership: carry notes across each seam.
     const lower=pos/rate,upper=Math.min(pcm.length,pos+chunk)/rate
-    all.push(...normalizeNeuralNotes(events,duration,minDuration,start/rate).filter(n=>n.time>=lower&&n.time<upper))
+    all.push(...clipChunkNotes(normalizeNeuralNotes(events,duration,minDuration,start/rate),lower,upper))
    }
   }finally{tf.engine().endScope()}
  }
  progress(1)
- return tidyTranscription(all)
+ return all
 }

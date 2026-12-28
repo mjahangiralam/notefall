@@ -1,6 +1,7 @@
 import type { NoteEvent, ParsedSong } from '../midi/types'
+import type {CleanupMode} from './transcriptionCleanup'
 export type TranscriptionMode = 'melody' | 'chords' | 'neural'
-export type TranscriptionOptions = { mode: TranscriptionMode; minDuration: number; sensitivity: number }
+export type TranscriptionOptions = { mode: TranscriptionMode; minDuration: number; sensitivity: number; cleanup?:CleanupMode }
 export const DEFAULT_TRANSCRIPTION: TranscriptionOptions = { mode:'melody', minDuration:0.10, sensitivity:0.5 }
 type Pitch = { midi:number; confidence:number; velocity:number }
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v))
