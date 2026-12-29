@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {decodeChatPreview} from './chatPreview'
+import {decodeChatPreview} from './decodeChatPreview'
 describe('MCP compact preview decoder',()=>{
  it('decodes a compact note record and legacy JSON',()=>{
   const header=new TextEncoder().encode(JSON.stringify({v:2,title:'Test',bpm:120,tracks:[['Piano',0,0]],view:'piano'}))
