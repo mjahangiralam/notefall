@@ -3,6 +3,7 @@ import {StudioButton,StudioSelect} from './StudioControls'
 import {Progress} from './kit'
 import {approvedEndpoint,DEMO_URL,HOSTED_ENDPOINT,HOSTED_MAX_SECONDS,MODEL_SIZES,StreamNotes,describePCM,waveFile,inspectEndpoint,transcribeMuscriptor,type ModelSize,type StreamEvent} from '../musicAnalysis/muscriptor'
 import {MuscriptorStage} from './MuscriptorStage'
+import {MusicDescriptor} from './MusicDescriptor'
 import {parseMidi} from '../midi/parse'
 import {openProjectFromFile} from '../projects/actions'
 import {triggerDownload,defaultExportFileName} from '../export/download'
@@ -11,10 +12,11 @@ const ENDPOINTS:Record<ModelSize,string|null>={hosted:HOSTED_ENDPOINT,small:appr
 const sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))
 export function MuscriptorToMidi({onBusyChange,onOpened}:{onBusyChange:(b:boolean)=>void;onOpened:()=>void}){
  const [model,setModel]=useState<ModelSize>('hosted'),[file,setFile]=useState<File|null>(null),[consent,setConsent]=useState(false),[descriptor,setDescriptor]=useState(''),[analysis,setAnalysis]=useState(''),[hints,setHints]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[count,setCount]=useState(0),[phase,setPhase]=useState<'idle'|'running'|'returning'>('idle'),[duration,setDuration]=useState(0),[result,setResult]=useState<File|null>(null)
+ const [descriptorVersion,setDescriptorVersion]=useState(0)
  const stream=useRef(new StreamNotes()),controller=useRef<AbortController|null>(null),generation=useRef(0)
  const transport=useStore(s=>s.transport),endpoint=ENDPOINTS[model]
  useEffect(()=>()=>{generation.current++;controller.current?.abort()},[])
- const reset=()=>{setResult(null);setConsent(false);setStatus('');setAnalysis('');setCount(0);setProgress(0);stream.current=new StreamNotes();setPhase('idle')}
+ const reset=()=>{setDescriptorVersion(v=>v+1);setDescriptor('');setHints('');setResult(null);setConsent(false);setStatus('');setAnalysis('');setCount(0);setProgress(0);stream.current=new StreamNotes();setPhase('idle')}
  const begin=()=>{const mine=++generation.current;setBusy(true);onBusyChange(true);setResult(null);setCount(0);setProgress(0);stream.current=new StreamNotes();setPhase('running');return mine}
  const finish=async(mine:number)=>{if(mine!==generation.current)return;setPhase('returning');await sleep(window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:1900);if(mine!==generation.current)return;setPhase('idle');setBusy(false);onBusyChange(false)}
  const cancel=()=>{controller.current?.abort();controller.current=null;const mine=++generation.current;setStatus('Cancelled. The remote server may still finish its job.');void finish(mine)}
@@ -86,6 +88,7 @@ export function MuscriptorToMidi({onBusyChange,onOpened}:{onBusyChange:(b:boolea
   {model==='hosted'&&<p className="text-caption text-ink-muted">Official hosted research service · up to 90 seconds · shared capacity · no automatic retries. This mode uses the server’s deployed model; its size is not specified.</p>}
   {!endpoint&&<p role="status" className="text-ink-muted">No authorized streaming endpoint configured for this model. Use the official demo, then replay its downloaded MIDI below. Automatic uploads are disabled until a server is configured.</p>}
   <label className="grid gap-1">Audio or video (browser-supported)<input type="file" accept="audio/*,video/mp4,.wav,.mp3,.flac,.m4a,.ogg" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);reset()}}/></label>
+  <MusicDescriptor key={descriptorVersion} endpoint={endpoint} disabled={busy} hasFile={!!file} onApply={(description,groups)=>{setDescriptor(description);setHints(groups.join(','));setConsent(false)}}/>
   <label className="grid gap-1">Music description (local reference)<textarea className="rounded-field bg-fill-field p-2" maxLength={1000} value={descriptor} disabled={busy} onChange={e=>setDescriptor(e.target.value)} placeholder="Describe the arrangement, mood, tempo or instruments…"/></label>
   <label className="grid gap-1">Instrument group hints (optional, comma-separated)<input className="rounded-field bg-fill-field p-2" value={hints} maxLength={400} disabled={busy} onChange={e=>setHints(e.target.value)} placeholder="e.g. acoustic_piano,acoustic_bass"/></label>
   <p className="text-caption text-ink-muted">MuScriptor accepts instrument groups, not a free-text prompt. The description and acoustic summary stay local; only audio and valid selected instrument groups are sent.</p>
