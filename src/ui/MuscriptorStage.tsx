@@ -32,8 +32,8 @@ export function MuscriptorStage({stream,phase,duration}:{stream:StreamNotes;phas
     let maxTime=8;for(const n of latest)maxTime=Math.max(maxTime,n.end??n.start+.12)
     const goal=Math.min(Math.max(8,current.duration||maxTime),Math.max(8,maxTime+1))
     visibleEnd+=(goal-visibleEnd)*(1-Math.exp(-dt*5))
-    // Portrait-like world becomes a horizontal roll as camera rolls clockwise.
-    const aspect=w/h,theta=-Math.PI/2*roll
+    // Portrait-like world becomes a horizontal roll as camera rolls toward a left-hand keyboard.
+    const aspect=w/h,theta=Math.PI/2*roll
     camera.aspect=aspect
     camera.position.set(0,0,Math.max(20,12*aspect)*(.95+.35*dolly))
     camera.up.set(-Math.sin(theta),Math.cos(theta),0)
@@ -57,7 +57,7 @@ export function MuscriptorStage({stream,phase,duration}:{stream:StreamNotes;phas
     for(let k=0;k<=8;k++){const y=laneBase+k*laneHeight/8;const p=project(left,y),q=project(left+12,y);ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.strokeStyle='#29384f';ctx.stroke()}
     // Display the most recent window of very large streams, while retaining
     // all events for the actual server MIDI. Notes grow when end events arrive.
-    const recent=latest.length>16000?latest.slice(-16000):latest
+    const recent=latest.length>6000?latest.slice(-6000):latest
     for(const n of recent){
      if(n.pitch<21||n.pitch>108||n.start>visibleEnd)continue
      const x=left+(n.pitch-21)*keyWidth+.012,y=laneBase+n.start/visibleEnd*laneHeight
