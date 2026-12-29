@@ -1,6 +1,6 @@
 // Stateless, anonymous MCP: bounded original MIDI generation and public information.
 // No project storage, user account data, network fetches, or remote rendering.
-import {MAX_PREVIEW,instruments,diagnose,transform,arrange,generateStudy,encodePreview} from './mcpMusic.mjs'
+import {MAX_PREVIEW,instruments,diagnose,transform,arrange,generateStudy,encodePreview} from '../server/mcpMusic.mjs'
 const SITE='https://notefall.aieconlab.org'
 const PROTOCOLS=['2025-11-25','2025-06-18','2025-03-26']
 const number=(minimum,maximum)=>({type:'number',minimum,maximum})
