@@ -1,16 +1,16 @@
 import {useEffect,useRef,useState} from 'react'
 import {StudioButton,StudioSelect} from './StudioControls'
 import {Progress} from './kit'
-import {approvedEndpoint,DEMO_URL,MODEL_SIZES,StreamNotes,describePCM,waveFile,inspectEndpoint,transcribeMuscriptor,type ModelSize,type StreamEvent} from '../musicAnalysis/muscriptor'
+import {approvedEndpoint,DEMO_URL,HOSTED_ENDPOINT,HOSTED_MAX_SECONDS,MODEL_SIZES,StreamNotes,describePCM,waveFile,inspectEndpoint,transcribeMuscriptor,type ModelSize,type StreamEvent} from '../musicAnalysis/muscriptor'
 import {MuscriptorStage} from './MuscriptorStage'
 import {parseMidi} from '../midi/parse'
 import {openProjectFromFile} from '../projects/actions'
 import {triggerDownload,defaultExportFileName} from '../export/download'
 import {useStore} from '../store'
-const ENDPOINTS:Record<ModelSize,string|null>={small:approvedEndpoint(import.meta.env.VITE_MUSCRIPTOR_SMALL_URL),medium:approvedEndpoint(import.meta.env.VITE_MUSCRIPTOR_MEDIUM_URL),large:approvedEndpoint(import.meta.env.VITE_MUSCRIPTOR_LARGE_URL)}
+const ENDPOINTS:Record<ModelSize,string|null>={hosted:HOSTED_ENDPOINT,small:approvedEndpoint(import.meta.env.VITE_MUSCRIPTOR_SMALL_URL),medium:approvedEndpoint(import.meta.env.VITE_MUSCRIPTOR_MEDIUM_URL),large:approvedEndpoint(import.meta.env.VITE_MUSCRIPTOR_LARGE_URL)}
 const sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))
 export function MuscriptorToMidi({onBusyChange,onOpened}:{onBusyChange:(b:boolean)=>void;onOpened:()=>void}){
- const [model,setModel]=useState<ModelSize>('medium'),[file,setFile]=useState<File|null>(null),[consent,setConsent]=useState(false),[descriptor,setDescriptor]=useState(''),[analysis,setAnalysis]=useState(''),[hints,setHints]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[count,setCount]=useState(0),[phase,setPhase]=useState<'idle'|'running'|'returning'>('idle'),[duration,setDuration]=useState(0),[result,setResult]=useState<File|null>(null)
+ const [model,setModel]=useState<ModelSize>('hosted'),[file,setFile]=useState<File|null>(null),[consent,setConsent]=useState(false),[descriptor,setDescriptor]=useState(''),[analysis,setAnalysis]=useState(''),[hints,setHints]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[count,setCount]=useState(0),[phase,setPhase]=useState<'idle'|'running'|'returning'>('idle'),[duration,setDuration]=useState(0),[result,setResult]=useState<File|null>(null)
  const stream=useRef(new StreamNotes()),controller=useRef<AbortController|null>(null),generation=useRef(0)
  const transport=useStore(s=>s.transport),endpoint=ENDPOINTS[model]
  useEffect(()=>()=>{generation.current++;controller.current?.abort()},[])
@@ -32,6 +32,7 @@ export function MuscriptorToMidi({onBusyChange,onOpened}:{onBusyChange:(b:boolea
    const ctx=new AudioContext();let decoded:AudioBuffer
    try{decoded=await ctx.decodeAudioData(await file.arrayBuffer())}finally{await ctx.close().catch(()=>{})}
    if(mine!==generation.current)return
+   if(model==='hosted'&&decoded.duration>HOSTED_MAX_SECONDS)throw Error('Official hosted research mode currently accepts audio up to 90 seconds. Trim a copy of your recording or use another conversion engine.')
    if(!decoded.duration||decoded.duration>600)throw Error('Audio duration must be between 0 and 10 minutes. Video container decoding depends on the browser; extract WAV if decoding fails.')
    const rate=16000,offline=new OfflineAudioContext(1,Math.ceil(decoded.duration*rate),rate),src=offline.createBufferSource()
    src.buffer=decoded;src.connect(offline.destination);src.start()
@@ -81,13 +82,14 @@ export function MuscriptorToMidi({onBusyChange,onOpened}:{onBusyChange:(b:boolea
  const open=async()=>{if(!result||busy)return;setBusy(true);onBusyChange(true);try{const r=await openProjectFromFile(result);if(r.kind==='ok'){useStore.getState().updateSettings({multiInstrument:true,visualizationMode:'piano'});onOpened()}else if(r.kind==='error')setStatus(r.message)}catch(e){setStatus(String(e))}finally{setBusy(false);onBusyChange(false)}}
  return <div className="grid gap-3">
   <div className="grid gap-1"><strong>MuScriptor · streaming transcription (research mode)</strong><p>Kyutai + Mirelo · CC BY-NC 4.0 model weights. Non-commercial use only, and only recordings you have rights to transcribe.</p><a href={DEMO_URL} target="_blank" rel="noreferrer" className="underline">Official free demo (external)</a></div>
-  <StudioSelect label="MuScriptor model" value={model} disabled={busy} onChange={v=>{setModel(v as ModelSize);reset()}} options={MODEL_SIZES.map(m=>({value:m,label:({small:'Small · 103M · fast',medium:'Medium · 307M · balanced',large:'Large · 1.4B · highest accuracy'}[m])+(ENDPOINTS[m]?'':' · endpoint not configured')}))}/>
+  <StudioSelect label="MuScriptor model" value={model} disabled={busy} onChange={v=>{setModel(v as ModelSize);reset()}} options={MODEL_SIZES.map(m=>({value:m,label:({hosted:'Official hosted model · size unspecified',small:'Small · 103M · fast',medium:'Medium · 307M · balanced',large:'Large · 1.4B · highest accuracy'}[m])+(ENDPOINTS[m]?'':' · endpoint not configured')}))}/>
+  {model==='hosted'&&<p className="text-caption text-ink-muted">Official hosted research service · up to 90 seconds · shared capacity · no automatic retries. This mode uses the server’s deployed model; its size is not specified.</p>}
   {!endpoint&&<p role="status" className="text-ink-muted">No authorized streaming endpoint configured for this model. Use the official demo, then replay its downloaded MIDI below. Automatic uploads are disabled until a server is configured.</p>}
   <label className="grid gap-1">Audio or video (browser-supported)<input type="file" accept="audio/*,video/mp4,.wav,.mp3,.flac,.m4a,.ogg" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);reset()}}/></label>
   <label className="grid gap-1">Music description (local reference)<textarea className="rounded-field bg-fill-field p-2" maxLength={1000} value={descriptor} disabled={busy} onChange={e=>setDescriptor(e.target.value)} placeholder="Describe the arrangement, mood, tempo or instruments…"/></label>
   <label className="grid gap-1">Instrument group hints (optional, comma-separated)<input className="rounded-field bg-fill-field p-2" value={hints} maxLength={400} disabled={busy} onChange={e=>setHints(e.target.value)} placeholder="e.g. acoustic_piano,acoustic_bass"/></label>
   <p className="text-caption text-ink-muted">MuScriptor accepts instrument groups, not a free-text prompt. The description and acoustic summary stay local; only audio and valid selected instrument groups are sent.</p>
-  {endpoint&&<label className="flex items-start gap-2"><input type="checkbox" checked={consent} disabled={busy||!file} onChange={e=>setConsent(e.target.checked)}/><span>I authorize sending this recording to {endpoint} for non-commercial transcription. I have the necessary rights; the recording contains no private or identifying audio.</span></label>}
+  {endpoint&&<label className="flex items-start gap-2"><input type="checkbox" checked={consent} disabled={busy||!file} onChange={e=>setConsent(e.target.checked)}/><span>I authorize sending this recording to {model==='hosted'?DEMO_URL+' via the NoteFall server':endpoint} for non-commercial transcription. I have the necessary rights; the recording contains no private or identifying audio.</span></label>}
   {busy?<><Progress label="Transcription or replay progress" value={progress}/><StudioButton onClick={cancel}>Cancel</StudioButton></>:<StudioButton primary disabled={!file||!endpoint||!consent||transport==='playing'} onClick={()=>void run()}>Analyze and transcribe</StudioButton>}
   <MuscriptorStage stream={stream.current} phase={phase} duration={duration}/>
   <p role="status">{status||'Ready'} · {count.toLocaleString()} notes</p>

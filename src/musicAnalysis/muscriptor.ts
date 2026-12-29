@@ -1,7 +1,9 @@
 /** MuScriptor's documented FastAPI protocol; only configured, authorized hosts.
  * Model choice maps to distinct server deployments, not an unsupported form field. */
-export type ModelSize='small'|'medium'|'large'
-export const MODEL_SIZES:ModelSize[]=['small','medium','large']
+export type ModelSize='hosted'|'small'|'medium'|'large'
+export const MODEL_SIZES:ModelSize[]=['hosted','small','medium','large']
+export const HOSTED_ENDPOINT='/api/muscriptor'
+export const HOSTED_MAX_SECONDS=90
 export const DEMO_URL='https://muscriptor.kyutai.org/'
 export type StreamNote={id:number;pitch:number;start:number;end:number|null;instrument:string;received:number}
 export type StreamEvent={type:'start';index:number;pitch:number;start_time:number;instrument:string}|{type:'end';start_event_index:number;end_time:number}|{type:'progress';completed:number;total:number}|{type:'transcription_complete';data:string}
@@ -66,15 +68,22 @@ export async function consumeStream(response:Response,onEvent:(event:StreamEvent
 }
 export async function inspectEndpoint(endpoint:string,signal:AbortSignal):Promise<string[]>{
  const opts={signal,credentials:'omit' as const,referrerPolicy:'no-referrer' as const,redirect:'error' as const}
- const health=await fetch(endpoint+'/health',opts)
+ const route=(action:string)=>endpoint===HOSTED_ENDPOINT?endpoint+'?action='+action:endpoint+'/'+action
+ const health=await fetch(route('health'),opts)
  if(!health.ok||(await health.json()).status!=='ok')throw Error('Configured MuScriptor server is unavailable.')
- const instruments=await fetch(endpoint+'/instruments',opts)
+ const instruments=await fetch(route('instruments'),opts)
  if(!instruments.ok)throw Error('Could not obtain supported instrument groups.')
  const value=(await instruments.json()).instruments
  if(!Array.isArray(value)||value.length>256||!value.every((v:unknown)=>typeof v==='string'&&/^[a-zA-Z0-9_ -]{1,80}$/.test(v)))throw Error('Invalid instrument list from configured server.')
  return value
 }
 export async function transcribeMuscriptor(endpoint:string,file:File,groups:string[],signal:AbortSignal,onEvent:(e:StreamEvent)=>void){
+ if(endpoint===HOSTED_ENDPOINT){
+  if(file.size>44+16000*2*HOSTED_MAX_SECONDS)throw Error('Hosted research mode accepts up to 90 seconds of WAV.')
+  const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384))
+  const response=await fetch(HOSTED_ENDPOINT+'?action=transcribe',{method:'POST',body:JSON.stringify({audio:btoa(binary),instruments:groups,consent:true}),headers:{'Content-Type':'application/json'},signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'})
+  return consumeStream(response,onEvent)
+ }
  if(!approvedEndpoint(endpoint))throw Error('No approved model endpoint configured.')
  if(file.size<=0||file.size>50*1024*1024)throw Error('Upload limit is 50 MiB.')
  const form=new FormData();form.append('file',file,'input.wav')
