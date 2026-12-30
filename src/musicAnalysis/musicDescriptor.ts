@@ -27,3 +27,34 @@ export function parseMusicDescriptor(raw:string,groups:readonly string[]):MusicD
  }
  return {description:d.description.trim().slice(0,1000),instruments:[...out.values()],unmapped:[...unmapped]}
 }
+
+export const DASHENG_DEMO='https://mdl-wasm.zhoukz.com/'
+export const DASHENG_PROMPT='Listen to the music. List the audible instruments, including background layers, in a short comma-separated list. Distinguish acoustic and electric instruments. Mark uncertainty explicitly. Do not guess based on genre and do not transcribe lyrics.'
+// A conservative textual suggestion pass, not a classifier. Only actual server
+// vocabulary can be selected. Free-text matches require manual confirmation.
+const ALIASES:Record<string,string[]>={
+ acoustic_piano:['acoustic piano','grand piano','upright piano','piano'],electric_piano:['electric piano','rhodes','wurlitzer'],
+ acoustic_guitar:['acoustic guitar','classical guitar','nylon string guitar'],clean_electric_guitar:['clean electric guitar','electric guitar'],distorted_electric_guitar:['distorted electric guitar','distorted guitar','overdriven guitar'],
+ electric_bass:['electric bass','bass guitar'],acoustic_bass:['acoustic bass','double bass','upright bass'],
+ drums:['drums','drum kit','drum set','snare','kick drum','cymbals','hi hat'],voice:['vocals','singing','singer','choir','sung voice','backing vocals','lead vocals'],
+ violin:['violin','violins'],viola:['viola','violas'],cello:['cello','cellos'],flute:['flute','flutes'],clarinet:['clarinet','clarinets'],trumpet:['trumpet','trumpets'],trombone:['trombone','trombones'],saxophone:['saxophone','saxophones','sax'],
+ synthesizer:['synthesizer','synthesizers','synth','synths'],strings:['string section','string ensemble','orchestral strings'],organ:['organ','pipe organ','hammond organ'],harp:['harp'],accordion:['accordion']
+}
+const words=(s:string)=>s.toLowerCase().replace(/[_-]/g,' ').replace(/[^a-z0-9 ]/g,' ').replace(/ +/g,' ').trim()
+export function captionSuggestions(raw:string,groups:readonly string[]):MusicDescriptor{
+ if(!groups.length)throw Error('Load the model instrument vocabulary first.')
+ if(!raw.trim()||raw.length>20000)throw Error('Paste a caption of 1–20,000 characters.')
+ const candidates=groups.flatMap(group=>[...new Set([words(group),...(ALIASES[group]??[]).map(words)])].filter(Boolean).map(alias=>({group,alias}))).sort((a,b)=>b.alias.length-a.alias.length)
+ const found=new Map<string,InstrumentCandidate>()
+ // Longest matches first prevents "electric piano" also matching "piano".
+ // Skip ambiguous negative clauses rather than treating absent instruments as present.
+ for(const clause of raw.split(/[,.!?;\n]+/)){
+  if(/\b(?:no|not|without|absent|neither|rather than|instead of|cannot hear|can't hear)\b/i.test(clause))continue
+  let rest=' '+words(clause)+' '
+  for(const {group,alias} of candidates){const needle=' '+alias+' ';if(!rest.includes(needle))continue
+   if(!found.has(group))found.set(group,{group,name:alias,role:'Not established by text mapping',certainty:'uncertain'})
+   rest=rest.split(needle).join(' ')
+  }
+ }
+ return {description:raw.trim().slice(0,1000),instruments:[...found.values()],unmapped:[]}
+}

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {instrumentPrompt,parseMusicDescriptor} from './musicDescriptor'
+import {instrumentPrompt,parseMusicDescriptor,captionSuggestions} from './musicDescriptor'
 describe('structured music caption handoff',()=>{
  const groups=['acoustic_piano','violin']
  it('uses only supported groups and retains uncertainty',()=>{
@@ -14,4 +14,11 @@ describe('structured music caption handoff',()=>{
   expect(()=>parseMusicDescriptor('{}',groups)).toThrow()
   expect(()=>instrumentPrompt([])).toThrow()
  })
+})
+
+it('maps plain captions conservatively, with no implicit selection',()=>{
+ const result=captionSuggestions('Electric piano, drums, violin. No guitar.', ['acoustic_piano','electric_piano','drums','violin','clean_electric_guitar'])
+ expect(result.instruments.map(n=>n.group)).toEqual(['electric_piano','drums','violin'])
+ expect(result.instruments.every(n=>n.certainty==='uncertain')).toBe(true)
+ expect(captionSuggestions('An unknown sound.', ['drums']).instruments).toEqual([])
 })
